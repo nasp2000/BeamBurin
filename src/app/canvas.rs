@@ -117,8 +117,7 @@ impl BeamBurinApp {
                 if pointer_in_canvas && primary_released {
                     if let Some(art_id) = egui::DragAndDrop::take_payload::<String>(&ctx) {
                         let point = pointer
-                            .map(|pos| self.doc_point(rect, pos))
-                            .unwrap_or(Point2::new(20.0, 20.0));
+                            .map_or(Point2::new(20.0, 20.0), |pos| self.doc_point(rect, pos));
                         self.art_library_place_id_at(&art_id, point);
                     }
                 }

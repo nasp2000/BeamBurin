@@ -280,6 +280,7 @@ pub fn item_from_selection(name: impl Into<String>, objects: &[Object]) -> Resul
 mod tests {
     use super::*;
     use crate::document::{Object, Shape};
+    use crate::geometry::Transform2;
 
     fn temp_path(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("beamburin-art-{name}-{}", std::process::id()));

@@ -48,7 +48,7 @@ impl BeamBurinApp {
                 if let Some(id) = select_id {
                     self.art_library_selected = Some(id.clone());
                     if let Some(item) = self.art_library.item(&id) {
-                        self.art_library_name = item.name.clone();
+                        self.art_library_name.clone_from(&item.name);
                     }
                 }
                 ui.separator();
