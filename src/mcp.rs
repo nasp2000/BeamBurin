@@ -1295,7 +1295,7 @@ impl McpServer {
                 }))
             }
             "trace_image" => {
-                let options = trace_options(arguments)?;
+                let options = trace_options(arguments);
                 let id = string(arguments, "id");
                 let path = string(arguments, "path").map(std::path::PathBuf::from);
                 let paths = string_list(arguments, "paths")
@@ -3270,7 +3270,7 @@ fn string_list(arguments: &Value, key: &str) -> Result<Vec<String>> {
         .collect()
 }
 
-fn trace_options(arguments: &Value) -> Result<crate::trace::TraceOptions> {
+fn trace_options(arguments: &Value) -> crate::trace::TraceOptions {
     let mode = match string(arguments, "mode").as_deref().unwrap_or("outline") {
         "centerline" => crate::trace::TraceMode::Centerline,
         _ => crate::trace::TraceMode::Outline,
@@ -3297,7 +3297,7 @@ fn trace_options(arguments: &Value) -> Result<crate::trace::TraceOptions> {
     } else {
         crate::trace::ThresholdSource::ImageSettings
     };
-    Ok(crate::trace::TraceOptions {
+    crate::trace::TraceOptions {
         mode,
         threshold,
         transparency: arguments
@@ -3312,7 +3312,7 @@ fn trace_options(arguments: &Value) -> Result<crate::trace::TraceOptions> {
             .get("smooth")
             .and_then(Value::as_bool)
             .unwrap_or(true),
-    })
+    }
 }
 
 fn array_layout(arguments: &Value) -> Result<crate::document::ArrayLayout> {
