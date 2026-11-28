@@ -425,26 +425,22 @@ impl Document {
     }
 
     fn path_cell_transform(
-        path: &crate::geometry::Path,
-        copies: usize,
-        start_offset_mm: f64,
-        spacing_mm: f64,
-        rotate_to_tangent: bool,
-        len: f64,
+        path_info: &(crate::geometry::Path, usize, f64, f64, bool, f64),
         cell: usize,
         bounds: (Point2, Point2),
     ) -> Option<Transform2> {
+        let (path, copies, start_offset_mm, spacing_mm, rotate_to_tangent, len) = path_info;
         let index = f64::from(u32::try_from(cell.saturating_sub(1)).unwrap_or(u32::MAX));
-        let distance = if spacing_mm > 0.0 {
-            start_offset_mm + index * spacing_mm
-        } else if copies == 0 {
-            start_offset_mm
+        let distance = if *spacing_mm > 0.0 {
+            *start_offset_mm + index * *spacing_mm
+        } else if *copies == 0 {
+            *start_offset_mm
         } else if path.closed {
-            start_offset_mm + len * index / f64::from(u32::try_from(copies).unwrap_or(u32::MAX))
+            *start_offset_mm + *len * index / f64::from(u32::try_from(*copies).unwrap_or(u32::MAX))
         } else {
             let denom =
                 f64::from(u32::try_from(copies.saturating_sub(1).max(1)).unwrap_or(u32::MAX));
-            start_offset_mm + len * index / denom
+            *start_offset_mm + *len * index / denom
         };
         path_sample_at(path, distance).map(|(point, angle)| {
             let anchor = Point2::new(
@@ -452,7 +448,7 @@ impl Document {
                 f64::midpoint(bounds.0.y, bounds.1.y),
             );
             let mut t = Transform2::translate(point.x - anchor.x, point.y - anchor.y);
-            if rotate_to_tangent {
+            if *rotate_to_tangent {
                 t = t.compose(&Transform2::rotate_around(angle, point.x, point.y));
             }
             t
@@ -461,6 +457,7 @@ impl Document {
 
     /// Remove copies, regenerate them from the specifications, and keep the
     /// old identifiers where the cell still exists.
+    #[allow(clippy::too_many_lines)]
     pub fn expand_arrays(&mut self) {
         let old: Vec<Object> = self
             .objects
@@ -512,25 +509,8 @@ impl Document {
             };
             let mut generated: Vec<Object> = Vec::new();
             for cell in 1..cells {
-                let Some(transform) = (if let Some((
-                    path,
-                    copies,
-                    start_offset_mm,
-                    spacing_mm,
-                    rotate_to_tangent,
-                    len,
-                )) = &path_info
-                {
-                    Self::path_cell_transform(
-                        path,
-                        *copies,
-                        *start_offset_mm,
-                        *spacing_mm,
-                        *rotate_to_tangent,
-                        *len,
-                        cell,
-                        bounds,
-                    )
+                let Some(transform) = (if let Some(path_info) = &path_info {
+                    Self::path_cell_transform(path_info, cell, bounds)
                 } else {
                     array.layout.cell_transform(cell, bounds)
                 }) else {
