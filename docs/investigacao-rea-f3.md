@@ -34,11 +34,62 @@ sessão.
 - Os valores por omissão/limites/semântica dependentes de runtime continuam
   desconhecidos até observação efectiva.
 
-## Próximos passos quando houver acesso interactivo
+## F3-interativo (ronda 1, 2026-11-28)
 
-1. Confirmar versão no diálogo About e congelar/verificar hash antes de qualquer
-   comparação.
-2. Capturar e medir os itens P0/P1 em cenários mínimos reproduzíveis, registando
-   apenas comportamento observado.
-3. Actualizar este registo com tabela neutra de observações e evidência externa
-   fora do repo.
+### Contexto de execução
+
+- Worker Windows dedicado, acesso SSH verificado.
+- Sessão activa confirmada (`console`, utilizador activo, estado `Active`).
+- Tentativa de arranque na sessão activa via execução interactiva na sessão 1.
+
+### Estado processo/janela
+
+- Processo observado após arranque: PID `3188`, processo presente,
+  `Responding=True`, sem `MainWindowTitle` reportado.
+- Não foram enumeradas janelas visíveis associadas ao processo; enumeração de
+  handles de topo para o PID não devolveu entradas visíveis.
+- Não foram observados eventos recentes de crash/erro de aplicação nos registos
+  Windows consultados no intervalo da tentativa.
+- Não foi possível obter inspecção textual por UIAutomation nem confirmar o
+  diálogo About porque não houve janela/árvore UI observável.
+
+### Hash / identidade
+
+- O hash SHA256 do executável no worker foi verificado contra o registo externo
+  congelado (F0/F1), fora do repo; valor mantido apenas em evidência externa.
+- Como não houve janela/About observável, a confirmação visual de versão na UI
+  não foi possível nesta ronda.
+
+### Evidência externa (fora do repo)
+
+- Registo de estado processo/janela (texto).
+- Enumeração de janelas/handles visíveis.
+- Registo de eventos de aplicação/erro no intervalo da tentativa.
+- Hash SHA256 do executável verificado contra registo congelado externo.
+
+### Observações P0/P1
+
+| Item | Estado | Observação |
+| --- | --- | --- |
+| Sobrecorte (kerf/overcut) | BLOQUEADO | Sem janela/UI observável; nenhuma medição de runtime recolhida. |
+| Perfuração (perforation) | BLOQUEADO | Sem janela/UI observável; nenhuma medição de runtime recolhida. |
+| Potência min/máx | BLOQUEADO | Sem janela/UI observável; nenhuma medição de runtime recolhida. |
+| Ordem/prioridade | BLOQUEADO | Sem janela/UI observável; nenhuma medição de runtime recolhida. |
+| Biblioteca/material | BLOQUEADO | Sem janela/UI observável; nenhuma medição de runtime recolhida. |
+| Trace múltiplo/pass-through | BLOQUEADO | Sem janela/UI observável; nenhuma medição de runtime recolhida. |
+
+### Resultado
+
+**Bloqueado (parcialmente diagnosticado).** O executável arranca como processo
+na sessão activa, mas não apresenta janela observável nesta ronda; sem UI não é
+possível confirmar About nem medir itens P0/P1.
+
+### Próximos passos
+
+1. Repetir na consola interactiva local/VNC do worker com observador humano ou
+   ferramenta de captura visual externa, confirmando se aparece janela, diálogo
+   de licenciamento, splash ou erro gráfico.
+2. Se surgir janela, confirmar About e verificar hash antes de qualquer
+   comparação; só depois recolher itens P0/P1 em cenários mínimos.
+3. Capturar evidência visual apenas fora do repo; no repo manter apenas registo
+   neutro observado.
