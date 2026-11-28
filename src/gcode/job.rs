@@ -1375,7 +1375,9 @@ fn push_flood_fill_for_operation(
             toolpath.push(MoveKind::Cut, exit.x, exit.y);
         }
     }
-    if !toolpath.is_empty() {
+    if toolpath.is_empty() {
+        warnings.push("flood fill produced no fill lines".to_string());
+    } else {
         let mut toolpath = toolpath
             .with_operation(Some(operation_id))
             .with_air_assist(resolved.air_assist)
@@ -1383,8 +1385,6 @@ fn push_flood_fill_for_operation(
             .with_min_power(resolved.min_power);
         toolpath.operation_name.clone_from(&resolved.operation_name);
         toolpaths.push(toolpath);
-    } else {
-        warnings.push("flood fill produced no fill lines".to_string());
     }
     Ok(())
 }
@@ -4930,7 +4930,7 @@ mod kerf_direction_tests {
             let mx = f64::midpoint(w[0].x, w[1].x);
             let my = f64::midpoint(w[0].y, w[1].y);
             assert!(
-                mx >= -0.1 && mx <= 20.1 && my >= -0.1 && my <= 10.1,
+                (-0.1..=20.1).contains(&mx) && (-0.1..=10.1).contains(&my),
                 "cut outside union at ({mx},{my})"
             );
         }
@@ -4993,7 +4993,7 @@ mod kerf_direction_tests {
             }
             // Sample along cut; no sample inside hole.
             for k in 0..=10 {
-                let t = k as f64 / 10.0;
+                let t = f64::from(k) / 10.0;
                 let x = w[0].x + (w[1].x - w[0].x) * t;
                 let y = w[0].y + (w[1].y - w[0].y) * t;
                 let inside_hole = x > 7.05 && x < 12.95 && y > 7.05 && y < 12.95;
