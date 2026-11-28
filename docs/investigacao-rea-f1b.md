@@ -10,10 +10,10 @@ externas; este registo é neutro.
 **Parcial.** A importação/análise Ghidra inicial atingiu o prazo de arranque por
 defeito do REA e não produziu evidência utilizável. Uma segunda execução com
 prazo de arranque alargado (`REA_GHIDRA_STARTUP_TIMEOUT_MS=1800000`) concluiu e
-gerou snapshot/análise. As pesquisas de strings/procedimentos e xrefs foram
-executadas em lotes sobre esse snapshot; alguns lotes excederam o tempo
-disponível e foram interrompidos, pelo que a cobertura é incompleta. Os
-processos REA/Ghidra no worker foram terminados após recolha.
+gerou snapshot/análise. Pesquisas complementares foram retomadas sobre o
+snapshot existente; vários lotes de pesquisa/xref excederam o tempo disponível
+ou falharam com erro de bridge Ghidra, pelo que a cobertura P0 ficou incompleta.
+Os processos REA/Ghidra no worker foram terminados após recolha.
 
 ## Observações do panorama (análise)
 
@@ -27,57 +27,61 @@ processos REA/Ghidra no worker foram terminados após recolha.
   PDB externo seleccionado pelo chamador; análise apenas após auto-análise
   completa; anotações efémeras.
 
-## Pesquisas de strings (literal, case-insensitive, cobertura parcial)
+## Pesquisas P0 (literal, case-insensitive, cobertura parcial)
 
-| Termo | Resultado observado | Notas |
-|---|---:|---|
-| `overcut` | 6 strings | inclui tokens de propriedade/UI e rótulos com unidade mm/% |
-| `perforat` | 8 strings | inclui modo/perforação, callback de UI e descrição de alternância corte/salto |
-| `sublayer` | 18 strings | inclui SubLayer/SubLayers, botões add/remove/clone, nome e estado |
-| `sub-layer` | 0 no lote concluído | lote seguinte vazio/interrompido; inconclusivo |
-| `cut through` | 0 no lote concluído | inconclusivo por cobertura parcial |
-| `min power` / `max power` | não concluído | lote interrompido |
-| `flood fill` / `pass-through` / `priority` | não concluído | lote interrompido |
+| Termo | Strings | Procedimentos (nome) | Xrefs obtidas | Estado |
+|---|---:|---:|---|---|
+| `overcut` | 6 | 0 | 3 endereços de código (2 para token de propriedade; 1 para rótulo mm; 1 para rótulo %) | Parcial |
+| `perforat` / perfuração | 8 | 0 | não concluído | Parcial |
+| `sublayer` / `sub-layer` | evidência anterior indicava 18; reexecução não concluiu | não concluído | não concluído | Inconclusivo (reexecução falhou/timeout) |
+| `cut through` / `cutthrough` | 13 (`cutthrough`) | não concluído | não concluído | Parcial |
+| `min power` | 7 | não concluído | não concluído | Parcial |
+| `max power` | falha de consulta (erro bridge/análise) | 0 no lote concluído | não concluído | Inconclusivo (falha de consulta) |
+| `flood fill` | 3 | não concluído | não concluído | Parcial |
+| `pass-through` / `passthrough` | não concluído | 0 no lote concluído | não concluído | Inconclusivo (timeout/falha) |
+| `priority` | 33 | 2 externos (símbolos de framework, não domínio) | não concluído | Parcial |
 
-Os valores literais das strings e endereços foram capturados nas evidências
-externas; não são reproduzidos aqui para manter o registo neutro e evitar
-copiar texto de UI do artefacto.
+Notas:
+- Contagens referem-se a resultados normalizados devolvidos pelo REA no momento
+  da recolha; ausência não prova inexistência.
+- Nomes de procedimento podem não preservar literais de UI; ausência no nome não
+  implica ausência de implementação.
+- Xrefs obtidas são endereços de referência em código; funções contentoras e
+  descompilação mínima não foram concluídas nesta passagem por limites de tempo/
+  falhas de bridge.
 
-## Pesquisas de procedimentos (literal, cobertura parcial)
+## Observações neutras por termo (sem literais de UI)
 
-- `overcut`: 0 procedimentos com esse literal no nome.
-- `perforat`: 0 procedimentos.
-- `sublayer`/`cutthrough`/`flood`/`passthrough`/`priority`: não concluídos ou
-  vazios em lotes interrompidos.
-
-Interpretação cautelosa: nomes de procedimento podem não preservar os literais de
-UI; ausência no nome não implica ausência de implementação. É necessário seguir
-por xrefs das strings encontradas e análise de função.
-
-## Xrefs (parcial)
-
-- Para a string `overcut` (endereço interno do snapshot): 2 referências
-  observadas em código (`0x1404024b3`, `0x140404534` no espaço de endereços do
-  snapshot). Não foram ainda resolvidas as funções contentoras nem descompiladas.
-- Xrefs das restantes strings de overcut/perforação/sublayer: não concluídas.
+- **Overcut**: strings incluem token interno, identificadores de controlo e
+  rótulos com unidades mm/%; xrefs indicam uso em código (candidatos a lógica de
+  ajuste de trajectória/parametrização).
+- **Perfuração**: strings incluem token interno, callback de UI e descrição de
+  alternância corte/salto com parâmetros de comprimento.
+- **Subcamadas**: evidência anterior indicou conjunto de strings relacionadas com
+  gestão de subcamadas; reexecução não produziu ficheiro válido nesta passagem.
+- **Cut-through**: strings cobrem variantes start/end e callbacks/identificadores
+  de controlo; sem resolução de função contentora.
+- **Potência min/máx**: min power tem strings de propriedade/UI e aviso de
+  configuração; max power não teve resultado válido por falha de consulta.
+- **Flood fill**: poucas strings relacionadas com preenchimento/rasterização.
+- **Pass-through**: pesquisa inconclusiva nesta passagem.
+- **Prioridade**: muitas strings relacionadas com ordem/prioridade de corte e
+  acções de UI; matches por nome de procedimento foram externos a frameworks.
 
 ## Lacunas e próximos passos F1b
 
-1. **Retomar no snapshot existente** (se ainda válido no worker) ou reabrir com
-   prazo alargado; evitar pesquisas amplas em lote único.
-2. **Resolver xrefs** das strings P0 (overcut, perforação, subcamadas,
-   cut-through, potência min/máx, flood fill, pass-through, prioridade) e obter
-   função contentora + descompilação/pseudocódigo apenas para as funções
-   relevantes.
-3. **PDB**: o Ghidra reportou PDB referenciado com estado desconhecido; avaliar
-   pré-script/ajuste de caminho de símbolos suportado pelo REA antes de nova
-   importação pesada. Não copiar PDB para o repo.
-4. **Registo final F1b**: quando houver funções/xrefs suficientes, actualizar
-   este documento com factos neutros (papéis de função, parâmetros observados,
-   fluxos de dados) sem nomes/caminhos do artefacto.
+1. Repetir apenas termos inconclusivos (`max power`, `pass-through/passthrough`,
+   `sub-layer/sublayer`, xrefs pendentes) sobre snapshot válido, um termo por
+   vez, com captura de erro isolada.
+2. Resolver xrefs para função contentora e obter descompilação mínima/pseudocódigo
+   apenas nas 2-3 funções mais relevantes por termo P0 com evidência.
+3. Avaliar caminho/suporte de PDB suportado pelo REA antes de nova importação
+   pesada; não copiar PDB para o repo.
+4. Promover a registo final F1b quando houver funções/xrefs suficientes, com
+   factos neutros (papéis, parâmetros observados, fluxo de dados).
 
 ## Artefactos externos
 
-- Raw REA JSON e snapshot mantidos em área de trabalho externa (fora do repo),
+- Raw REA JSON e snapshots mantidos em área de trabalho externa (fora do repo),
   por conterem identificadores do artefacto; não copiar para o repo.
 - Notas externas F1a/F2 mantidas fora do repo pelo mesmo motivo.
