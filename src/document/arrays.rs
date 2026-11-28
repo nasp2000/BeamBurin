@@ -860,16 +860,16 @@ mod tests {
         let mut document = Document::new("Array", 300.0, 200.0);
         let layer = document.layers[0].id.clone();
         let source = rect(&mut document, 0.0, 0.0, 10.0, 10.0);
-        let mut path_obj = Object::new(
+        let path_obj = Object::new(
             layer,
             Shape::Path(crate::geometry::Path::from_nodes(
                 &[
-                    crate::geometry::path::PathNode {
+                    crate::geometry::path::Node {
                         point: Point2::new(0.0, 0.0),
                         handle_in: None,
                         handle_out: None,
                     },
-                    crate::geometry::path::PathNode {
+                    crate::geometry::path::Node {
                         point: Point2::new(100.0, 0.0),
                         handle_in: None,
                         handle_out: None,
@@ -915,16 +915,16 @@ mod tests {
         let mut document = Document::new("Array", 300.0, 200.0);
         let layer = document.layers[0].id.clone();
         let source = rect(&mut document, 0.0, 0.0, 10.0, 2.0);
-        let mut path_obj = Object::new(
+        let path_obj = Object::new(
             layer,
             Shape::Path(crate::geometry::Path::from_nodes(
                 &[
-                    crate::geometry::path::PathNode {
+                    crate::geometry::path::Node {
                         point: Point2::new(0.0, 0.0),
                         handle_in: None,
                         handle_out: None,
                     },
-                    crate::geometry::path::PathNode {
+                    crate::geometry::path::Node {
                         point: Point2::new(0.0, 100.0),
                         handle_in: None,
                         handle_out: None,
