@@ -187,6 +187,11 @@ pub struct OperationParams {
     /// Uncut gap between perforation strokes, in millimetres.
     #[serde(default = "default_one")]
     pub perforation_gap_mm: f64,
+    /// Fill the union of all closed contours in the operation as one region.
+    ///
+    /// When off, each object is filled independently (legacy behaviour).
+    #[serde(default)]
+    pub flood_fill: bool,
     /// Expressions that override numeric fields, keyed by field name.
     #[serde(default)]
     pub expressions: BTreeMap<String, String>,
@@ -371,6 +376,11 @@ impl OperationParams {
             format!("{:.2} mm", self.perforation_gap_mm),
             format!("{:.2} mm", target.perforation_gap_mm),
         );
+        push(
+            "Flood fill",
+            yes_no(self.flood_fill),
+            yes_no(target.flood_fill),
+        );
         changes
     }
 }
@@ -407,6 +417,7 @@ impl Default for OperationParams {
             perforation: false,
             perforation_length_mm: 1.0,
             perforation_gap_mm: 1.0,
+            flood_fill: false,
             expressions: BTreeMap::new(),
         }
     }

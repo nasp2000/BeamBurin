@@ -142,6 +142,7 @@ struct Resolved {
     perforation: bool,
     perforation_length_mm: f64,
     perforation_gap_mm: f64,
+    flood_fill: bool,
     cross_hatch: bool,
     air_assist: bool,
     constant_power: bool,
@@ -179,6 +180,7 @@ fn resolve_params(
         perforation: params.perforation,
         perforation_length_mm: params.perforation_length_mm.max(0.0),
         perforation_gap_mm: params.perforation_gap_mm.max(0.0),
+        flood_fill: params.flood_fill,
         cross_hatch: params.cross_hatch,
         air_assist: params.air_assist,
         constant_power: params.constant_power,
@@ -298,6 +300,7 @@ pub fn build_toolpaths_cancellable(
 ) -> Result<(Vec<Toolpath>, Vec<String>)> {
     let mut toolpaths = Vec::new();
     let mut warnings = Vec::new();
+    let mut flood_fill_done: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut layers: Vec<_> = document.layers.iter().collect();
     layers.sort_by_key(|layer| layer.order);
     for layer in layers {
@@ -315,6 +318,25 @@ pub fn build_toolpaths_cancellable(
             let Some(resolved) = resolve(object, document) else {
                 continue;
             };
+            if resolved.flood_fill
+                && matches!(
+                    resolved.op_type,
+                    OperationType::Fill | OperationType::FillWithOutline
+                )
+            {
+                if let Some(op_id) = object.operation_id.as_deref() {
+                    if flood_fill_done.insert(op_id.to_string()) {
+                        push_flood_fill_for_operation(
+                            document,
+                            op_id,
+                            &resolved,
+                            &mut toolpaths,
+                            &mut warnings,
+                            cancel,
+                        )?;
+                    }
+                }
+            }
             let sub_layers = resolve_sub_layers(object, document);
             let passes: Vec<&Resolved> = std::iter::once(&resolved)
                 .chain(sub_layers.iter())
@@ -463,7 +485,44 @@ fn push_path_toolpaths(
             OperationType::Fill | OperationType::FillWithOutline | OperationType::FillWithOffset
         )
     {
-        push_fill_toolpath(toolpaths, object, resolved, points, holes, warnings, cancel)?;
+        if resolved.flood_fill
+            && matches!(
+                resolved.op_type,
+                OperationType::Fill | OperationType::FillWithOutline
+            )
+        {
+            // Union fill is emitted once per operation; keep per-object outline only.
+            if resolved.op_type == OperationType::FillWithOutline {
+                let mut toolpath = Toolpath::new(
+                    object.name.clone(),
+                    resolved.speed,
+                    resolved.power,
+                    resolved.passes,
+                );
+                let points = kerfed(points, resolved.kerf_mm);
+                if append_contour(
+                    &mut toolpath,
+                    &points,
+                    ContourOptions::from_resolved(resolved),
+                ) {
+                    warnings.push(format!(
+                        "'{}' is shorter than its perforation pattern, so it is cut in one stroke",
+                        object.name
+                    ));
+                }
+                if !toolpath.is_empty() {
+                    let mut toolpath = toolpath
+                        .with_operation(object.operation_id.as_deref())
+                        .with_air_assist(resolved.air_assist)
+                        .with_constant_power(resolved.constant_power)
+                        .with_min_power(resolved.min_power);
+                    toolpath.operation_name.clone_from(&resolved.operation_name);
+                    toolpaths.push(toolpath);
+                }
+            }
+        } else {
+            push_fill_toolpath(toolpaths, object, resolved, points, holes, warnings, cancel)?;
+        }
     } else {
         let mut toolpath = Toolpath::new(
             object.name.clone(),
@@ -1033,6 +1092,302 @@ fn polygon_intervals(from: Point2, to: Point2, polygon: &[(f64, f64)]) -> Vec<(f
         }
     }
     intervals
+}
+
+/// Fill-line clipping for flood fill: keep intervals inside any solid, outside all holes.
+fn flood_free_intervals(
+    from: Point2,
+    to: Point2,
+    solids: &[Vec<(f64, f64)>],
+    holes: &[Vec<(f64, f64)>],
+) -> Vec<(f64, f64)> {
+    let dx = to.x - from.x;
+    let dy = to.y - from.y;
+    if dx.abs() < 1e-12 && dy.abs() < 1e-12 {
+        return Vec::new();
+    }
+    let mut cuts = vec![0.0, 1.0];
+    for polygon in solids.iter().chain(holes.iter()) {
+        for index in 0..polygon.len() {
+            let a = polygon[index];
+            let b = polygon[(index + 1) % polygon.len()];
+            let ex = b.0 - a.0;
+            let ey = b.1 - a.1;
+            let path_cross_edge = dx * ey - dy * ex;
+            if path_cross_edge.abs() < 1e-12 {
+                continue;
+            }
+            let t = ((a.0 - from.x) * ey - (a.1 - from.y) * ex) / path_cross_edge;
+            let s = ((a.0 - from.x) * dy - (a.1 - from.y) * dx) / path_cross_edge;
+            if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&s) {
+                cuts.push(t);
+            }
+        }
+    }
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup_by(|left, right| (*left - *right).abs() < 1e-9);
+    let mut intervals: Vec<(f64, f64)> = Vec::new();
+    for window in cuts.windows(2) {
+        let middle = f64::midpoint(window[0], window[1]);
+        let point = Point2::new(from.x + dx * middle, from.y + dy * middle);
+        let inside_solid = solids
+            .iter()
+            .any(|poly| crate::geometry::boolean::point_in_polygon(point.x, point.y, poly));
+        let inside_hole = holes
+            .iter()
+            .any(|poly| crate::geometry::boolean::point_in_polygon(point.x, point.y, poly));
+        if inside_solid && !inside_hole {
+            if let Some(last) = intervals.last_mut() {
+                if (last.1 - window[0]).abs() < 1e-9 {
+                    last.1 = window[1];
+                    continue;
+                }
+            }
+            intervals.push((window[0], window[1]));
+        }
+    }
+    intervals
+}
+
+fn flood_collect_contour_points(points: &[Point2]) -> Vec<(f64, f64)> {
+    let mut polygon: Vec<(f64, f64)> = points.iter().map(|point| (point.x, point.y)).collect();
+    if polygon.len() > 2 {
+        let first = polygon[0];
+        let last = polygon[polygon.len() - 1];
+        if (first.0 - last.0).abs() <= 1e-9 && (first.1 - last.1).abs() <= 1e-9 {
+            polygon.pop();
+        }
+    }
+    polygon
+}
+
+fn flood_fill_object_polygons(
+    _document: &Document,
+    object: &Object,
+    is_hole: bool,
+) -> (Vec<Vec<(f64, f64)>>, Vec<Vec<(f64, f64)>>, bool) {
+    let mut solids = Vec::new();
+    let mut holes = Vec::new();
+    let mut open = false;
+    match &object.shape {
+        Shape::Text(text) => {
+            let Ok(paths) = crate::objects::text_to_paths(text) else {
+                return (solids, holes, open);
+            };
+            let parents = crate::geometry::path::contour_parents(&paths);
+            for (index, path) in paths.iter().enumerate() {
+                if !path.closed {
+                    open = true;
+                    continue;
+                }
+                let pts = path.transform(&object.transform).flatten(0.2);
+                let poly = flood_collect_contour_points(&pts);
+                if poly.len() < 3 {
+                    continue;
+                }
+                if parents[index].is_some() {
+                    holes.push(poly);
+                } else {
+                    solids.push(poly);
+                }
+            }
+        }
+        _ => {
+            let path = object.world_path();
+            let pts = path.flatten(0.2);
+            if !path.closed {
+                if pts.len() >= 2 {
+                    open = true;
+                }
+                return (solids, holes, open);
+            }
+            let poly = flood_collect_contour_points(&pts);
+            if poly.len() >= 3 {
+                if is_hole {
+                    holes.push(poly);
+                } else {
+                    solids.push(poly);
+                }
+            }
+        }
+    }
+    (solids, holes, open)
+}
+
+/// Build union flood fill for one operation. Returns true if handled.
+#[allow(clippy::too_many_lines)]
+fn push_flood_fill_for_operation(
+    document: &Document,
+    operation_id: &str,
+    resolved: &Resolved,
+    toolpaths: &mut Vec<Toolpath>,
+    warnings: &mut Vec<String>,
+    cancel: &dyn Fn() -> bool,
+) -> Result<()> {
+    let mut solids: Vec<Vec<(f64, f64)>> = Vec::new();
+    let mut holes: Vec<Vec<(f64, f64)>> = Vec::new();
+    let mut contour_count = 0usize;
+    let mut layers: Vec<_> = document.layers.iter().collect();
+    layers.sort_by_key(|layer| layer.order);
+    for layer in layers {
+        if !layer.visible {
+            continue;
+        }
+        for object in document
+            .objects
+            .iter()
+            .filter(|object| object.layer_id == layer.id && object.visible)
+        {
+            if object.operation_id.as_deref() != Some(operation_id) {
+                continue;
+            }
+            if cancel() {
+                return Err(cancelled());
+            }
+            let is_hole = object.hole_of.is_some();
+            let (obj_solids, obj_holes, open) =
+                flood_fill_object_polygons(document, object, is_hole);
+            if open {
+                warnings.push(format!(
+                    "'{}' is an open path and was ignored by flood fill",
+                    object.name
+                ));
+            }
+            contour_count += obj_solids.len() + obj_holes.len();
+            solids.extend(obj_solids);
+            holes.extend(obj_holes);
+        }
+    }
+    if contour_count > 64 {
+        return Err(BeamError::InvalidInput(format!(
+            "flood fill supports at most 64 contours per operation ({contour_count} found)"
+        )));
+    }
+    if solids.is_empty() {
+        warnings.push("flood fill found no closed contours".to_string());
+        return Ok(());
+    }
+
+    // Apply margin to solids (inset) - simple per-contour inset; union semantics preserved by clipping.
+    let mut fill_solids: Vec<Vec<(f64, f64)>> = Vec::new();
+    for mut poly in solids {
+        if crate::geometry::boolean::polygon_area(&poly) < 0.0 {
+            poly.reverse();
+        }
+        if resolved.fill_margin_mm > 0.0 {
+            let inset =
+                crate::geometry::offset::offset_polygon_miter(&poly, -resolved.fill_margin_mm);
+            if inset.len() >= 3
+                && !crate::geometry::offset::offset_collapsed(
+                    &poly,
+                    &inset,
+                    -resolved.fill_margin_mm,
+                )
+            {
+                fill_solids.push(inset);
+            }
+        } else {
+            fill_solids.push(poly);
+        }
+    }
+    if fill_solids.is_empty() {
+        warnings.push("flood fill contours are too small for the configured margin".to_string());
+        return Ok(());
+    }
+
+    let options = crate::geometry::fill::FillOptions {
+        spacing: resolved.line_interval_mm,
+        angle: resolved.fill_angle_degrees.to_radians(),
+        offset: resolved.fill_offset_mm,
+        alternate: resolved.fill_alternate,
+    };
+
+    // Generate candidate lines over union bounding box.
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for poly in &fill_solids {
+        for (x, y) in poly {
+            min_x = min_x.min(*x);
+            min_y = min_y.min(*y);
+            max_x = max_x.max(*x);
+            max_y = max_y.max(*y);
+        }
+    }
+    let bbox_pad = resolved.overscan_mm + options.spacing + 1.0;
+    let bbox = [
+        (min_x - bbox_pad, min_y - bbox_pad),
+        (max_x + bbox_pad, min_y - bbox_pad),
+        (max_x + bbox_pad, max_y + bbox_pad),
+        (min_x - bbox_pad, max_y + bbox_pad),
+    ];
+    let mut lines = crate::geometry::fill::fill_lines_with(&bbox, options);
+    if resolved.cross_hatch {
+        lines.extend(crate::geometry::fill::fill_lines_with(
+            &bbox,
+            crate::geometry::fill::FillOptions {
+                angle: options.angle + std::f64::consts::FRAC_PI_2,
+                ..options
+            },
+        ));
+    }
+    let overscan = resolved.overscan_mm;
+    let lines: Vec<((f64, f64), (f64, f64))> = lines
+        .into_iter()
+        .map(|((x0, y0), (x1, y1))| {
+            if overscan <= 0.0 {
+                return ((x0, y0), (x1, y1));
+            }
+            let dx = x1 - x0;
+            let dy = y1 - y0;
+            let length = dx.hypot(dy);
+            if length <= 1e-9 {
+                return ((x0, y0), (x1, y1));
+            }
+            let ux = dx / length;
+            let uy = dy / length;
+            (
+                (x0 - ux * overscan, y0 - uy * overscan),
+                (x1 + ux * overscan, y1 + uy * overscan),
+            )
+        })
+        .collect();
+
+    let mut toolpath = Toolpath::new(
+        resolved
+            .operation_name
+            .clone()
+            .unwrap_or_else(|| "Flood fill".to_string()),
+        resolved.speed,
+        resolved.power,
+        resolved.passes,
+    );
+    for (index, ((x0, y0), (x1, y1))) in lines.into_iter().enumerate() {
+        if index % 512 == 0 && cancel() {
+            return Err(cancelled());
+        }
+        let from = Point2::new(x0, y0);
+        let to = Point2::new(x1, y1);
+        for (start, end) in flood_free_intervals(from, to, &fill_solids, &holes) {
+            let entry = lerp(from, to, start);
+            let exit = lerp(from, to, end);
+            toolpath.push(MoveKind::Travel, entry.x, entry.y);
+            toolpath.push(MoveKind::Cut, exit.x, exit.y);
+        }
+    }
+    if !toolpath.is_empty() {
+        let mut toolpath = toolpath
+            .with_operation(Some(operation_id))
+            .with_air_assist(resolved.air_assist)
+            .with_constant_power(resolved.constant_power)
+            .with_min_power(resolved.min_power);
+        toolpath.operation_name.clone_from(&resolved.operation_name);
+        toolpaths.push(toolpath);
+    } else {
+        warnings.push("flood fill produced no fill lines".to_string());
+    }
+    Ok(())
 }
 
 /// Build the fill toolpath for one object.
@@ -4506,5 +4861,187 @@ mod kerf_direction_tests {
             assert!(point.x > 0.0 && point.x < 10.0);
             assert!(point.y > 0.0 && point.y < 10.0);
         }
+    }
+
+    fn cut_length(toolpath: &Toolpath) -> f64 {
+        toolpath
+            .moves
+            .windows(2)
+            .filter(|w| w[1].kind == MoveKind::Cut)
+            .map(|w| ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt())
+            .sum()
+    }
+
+    #[test]
+    fn flood_fill_unions_touching_contours_without_double_filling() {
+        let mut document = Document::default();
+        document.operations.push(Operation {
+            id: "fill".to_string(),
+            name: "Fill".to_string(),
+            op_type: OperationType::Fill,
+            params: OperationParams {
+                speed: 1000.0,
+                power: 20.0,
+                passes: 1,
+                line_interval_mm: 1.0,
+                flood_fill: true,
+                ..OperationParams::default()
+            },
+            enabled: true,
+            depends_on: Vec::new(),
+            sub_layers: Vec::new(),
+        });
+        let layer_id = document.layers[0].id.clone();
+        for (x, name) in [(0.0, "A"), (10.0, "B")] {
+            let mut obj = Object::new(
+                layer_id.clone(),
+                Shape::Rect {
+                    width: 10.0,
+                    height: 10.0,
+                    corner_radius: 0.0,
+                },
+            );
+            obj.name = name.to_string();
+            obj.operation_id = Some("fill".to_string());
+            obj.transform = crate::geometry::Transform2::translate(x, 0.0);
+            document.add_object(obj);
+        }
+        let (toolpaths, warnings) = build_toolpaths(&document);
+        assert!(
+            warnings.iter().all(|w| !w.contains("too small")),
+            "{warnings:?}"
+        );
+        let fill: Vec<_> = toolpaths
+            .iter()
+            .filter(|t| t.moves.iter().any(|m| m.kind == MoveKind::Cut))
+            .collect();
+        assert_eq!(
+            fill.len(),
+            1,
+            "flood fill should emit one fill toolpath: {toolpaths:?}"
+        );
+        let len = cut_length(fill[0]);
+        // 20x10 at 1mm spacing => ~200mm of cut lines; union must not double to ~400.
+        assert!(len > 150.0 && len < 260.0, "unexpected fill length {len}");
+        // No cut midpoint should be outside the 0..20 x 0..10 union.
+        for w in fill[0].moves.windows(2) {
+            if w[1].kind != MoveKind::Cut {
+                continue;
+            }
+            let mx = f64::midpoint(w[0].x, w[1].x);
+            let my = f64::midpoint(w[0].y, w[1].y);
+            assert!(
+                mx >= -0.1 && mx <= 20.1 && my >= -0.1 && my <= 10.1,
+                "cut outside union at ({mx},{my})"
+            );
+        }
+    }
+
+    #[test]
+    fn flood_fill_keeps_holes_empty_and_does_not_cross_boundary() {
+        let mut document = Document::default();
+        document.operations.push(Operation {
+            id: "fill".to_string(),
+            name: "Fill".to_string(),
+            op_type: OperationType::Fill,
+            params: OperationParams {
+                speed: 1000.0,
+                power: 20.0,
+                passes: 1,
+                line_interval_mm: 1.0,
+                flood_fill: true,
+                ..OperationParams::default()
+            },
+            enabled: true,
+            depends_on: Vec::new(),
+            sub_layers: Vec::new(),
+        });
+        let layer_id = document.layers[0].id.clone();
+        let mut outer = Object::new(
+            layer_id.clone(),
+            Shape::Rect {
+                width: 20.0,
+                height: 20.0,
+                corner_radius: 0.0,
+            },
+        );
+        outer.name = "Outer".to_string();
+        outer.operation_id = Some("fill".to_string());
+        document.add_object(outer);
+        let mut hole = Object::new(
+            layer_id,
+            Shape::Rect {
+                width: 6.0,
+                height: 6.0,
+                corner_radius: 0.0,
+            },
+        );
+        hole.name = "Hole".to_string();
+        hole.transform = crate::geometry::Transform2::translate(7.0, 7.0);
+        hole.operation_id = Some("fill".to_string());
+        document.add_object(hole);
+
+        let (toolpaths, _warnings) = build_toolpaths(&document);
+        let fill = toolpaths
+            .iter()
+            .find(|t| t.moves.iter().any(|m| m.kind == MoveKind::Cut))
+            .expect("fill");
+        for w in fill.moves.windows(2) {
+            if w[1].kind != MoveKind::Cut {
+                continue;
+            }
+            // Sample along cut; no sample inside hole.
+            for k in 0..=10 {
+                let t = k as f64 / 10.0;
+                let x = w[0].x + (w[1].x - w[0].x) * t;
+                let y = w[0].y + (w[1].y - w[0].y) * t;
+                let inside_hole = x > 7.05 && x < 12.95 && y > 7.05 && y < 12.95;
+                assert!(!inside_hole, "cut entered hole at ({x},{y})");
+            }
+        }
+        let len = cut_length(fill);
+        // 20x20 minus 6x6 hole => 364 area, /1mm => ~364mm, allow margin.
+        assert!(len > 280.0 && len < 430.0, "unexpected fill length {len}");
+    }
+
+    #[test]
+    fn flood_fill_off_keeps_per_object_fill() {
+        let mut document = Document::default();
+        document.operations.push(Operation {
+            id: "fill".to_string(),
+            name: "Fill".to_string(),
+            op_type: OperationType::Fill,
+            params: OperationParams {
+                speed: 1000.0,
+                power: 20.0,
+                passes: 1,
+                line_interval_mm: 1.0,
+                flood_fill: false,
+                ..OperationParams::default()
+            },
+            enabled: true,
+            depends_on: Vec::new(),
+            sub_layers: Vec::new(),
+        });
+        let layer_id = document.layers[0].id.clone();
+        for x in [0.0, 10.0] {
+            let mut obj = Object::new(
+                layer_id.clone(),
+                Shape::Rect {
+                    width: 10.0,
+                    height: 10.0,
+                    corner_radius: 0.0,
+                },
+            );
+            obj.operation_id = Some("fill".to_string());
+            obj.transform = crate::geometry::Transform2::translate(x, 0.0);
+            document.add_object(obj);
+        }
+        let (toolpaths, _) = build_toolpaths(&document);
+        let fills: Vec<_> = toolpaths
+            .iter()
+            .filter(|t| t.moves.iter().any(|m| m.kind == MoveKind::Cut))
+            .collect();
+        assert_eq!(fills.len(), 2, "legacy per-object fill should remain");
     }
 }

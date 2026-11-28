@@ -2467,6 +2467,7 @@ fn tool_definitions() -> Vec<Value> {
                 "perforation": {"type": "boolean"},
                 "perforation_length_mm": {"type": "number"},
                 "perforation_gap_mm": {"type": "number"},
+                "flood_fill": {"type": "boolean"},
                 "sub_layers": {
                     "type": "array",
                     "items": {
@@ -3560,6 +3561,9 @@ fn apply_operation_params(
     }
     if let Some(v) = values.get("cut_through_end_mm").and_then(Value::as_f64) {
         params.cut_through_end_mm = v;
+    }
+    if let Some(v) = values.get("flood_fill").and_then(Value::as_bool) {
+        params.flood_fill = v;
     }
     if let Some(air) = values.get("air_assist").and_then(Value::as_bool) {
         params.air_assist = air;

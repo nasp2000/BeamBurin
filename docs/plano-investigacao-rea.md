@@ -337,7 +337,7 @@ Números medidos:
 |---|---|---|
 | G-16 | Sub-camadas por entrada de corte | ausente |
 | G-17 | Cut-through no início e no fim | **implementado (assunção F3)** |
-| G-18 | *Flood fill* | ausente |
+| G-18 | *Flood fill* | **implementado (assunção F3)** |
 | G-19 | *Crop* de imagem como caminho (aplicar, remover, achatar) | ausente (só crop de página em PDF/DXF) |
 | G-20 | Converter em bitmap, caminho ou corte | ausente |
 | G-21 | Cortes por último na ordem do trabalho | ausente |
@@ -398,7 +398,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 | G-16 | Sub-camadas por entrada de corte | **implementado** | Cada entrada pode ter sub-camadas independentes (cópia dos parâmetros); duplicar/remover; remover todas volta ao comportamento de camada única; ordem preservada no job e no G-code; round-trip, ordem, desativada ignorada, regressão sem sub-camadas |
 | G-17 | Cut-through no início e no fim | **implementado (assunção F3)** | Valor > 0 acrescenta esse comprimento em cada extremidade; 0 desliga; sem observação F3, assume-se extensão reta independente de lead-in/out e documenta-se; teste mede o extra e regressão com 0 |
 | G-04 | Prioridade por objeto e otimização | parcial | Opções de trabalho expostas (velocidade de deslocação, ordenação assistida, deslocar para a origem, origem); remoção de sobreposições corta cada troço coberto uma só vez por potência; prioridade por objeto e «por direção» ficam para a observação de runtime; teste compara comprimentos e sequência |
-| G-18 | *Flood fill* | ausente | Preenchimento contido na fronteira (nenhum segmento a cruza); ilhas vazias; teste de área e de interseção |
+| G-18 | *Flood fill* | **implementado (assunção F3)** | Opção por operação: preenche a união das áreas limitadas pelos contornos fechados da operação; ilhas/furos ficam vazios; contornos abertos ignorados com aviso; limite 64 contornos por operação; `FillWithOutline` mantém contorno por objeto; desligado mantém preenchimento por objeto; testes de área/união e de intersecção com ilha |
 | G-27 | *Pass-through* de imagem | sem equivalente no formato de saída | Fecha como diferença de formato: a gravação em cinzentos com potência variável é o equivalente em G-code; só falta dizê-lo no manual e no tooltip |
 | G-28 | *Dot mode* vetorial | ausente | Opção com espaçamento (omissão 0,5 mm) e tamanho do ponto (omissão 0,2 mm); pontos só onde a preparação queima; potência por nível em cinzentos; desligado reproduz o raster atual; teste conta pontos |
 
@@ -595,16 +595,17 @@ equivalente no nosso formato de saída.
   direção» ordena; a ordem do painel já é a prioridade por camada. Sem G-code
   observado, não se acrescenta semântica inventada.
 
-### G-18 — preenchimento de região
+### G-18 — preenchimento de região (implementado, assunção F3)
 
-Ligado, o preenchimento passa a ser feito sobre a **união dos contornos
-fechados da operação**, e não objeto a objeto: contornos encostados enchem uma
-só vez, furos ficam vazios. União com os booleanos existentes; sólidos
-preenchidos com o varrimento atual, furos passados como tais; ângulo,
-intervalo, margem e alternância vêm da operação. Caminhos abertos são ignorados
-com aviso. Determinístico (sem clique): enche toda a área limitada pela
-operação. Limite de 64 contornos por operação, acima do qual a validação
-recusa. `FillWithOutline` mantém o contorno por objeto. Desligado, atual.
+Ligado, o preenchimento passa a ser feito sobre a **união das áreas limitadas
+pelos contornos fechados da operação**, e não objeto a objeto: contornos
+encostados enchem uma só vez, furos ficam vazios. A área livre é calculada por
+amostragem dos intervalos de varrimento contra sólidos e furos da operação;
+ângulo, intervalo, margem, deslocamento, alternância, overscan e cross-hatch
+vêm da operação. Caminhos abertos são ignorados com aviso. Determinístico (sem
+clique): enche toda a área limitada pela operação. Limite de 64 contornos por
+operação, acima do qual a validação recusa. `FillWithOutline` mantém o contorno
+por objeto. Desligado, comportamento anterior por objeto.
 
 ### G-27 — fechado como diferença de formato
 

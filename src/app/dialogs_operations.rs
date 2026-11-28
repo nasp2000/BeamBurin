@@ -344,6 +344,20 @@ impl BeamBurinApp {
                                 )
                             });
                             ui.end_row();
+                            ui.label("Flood fill");
+                            let flood = ui.checkbox(&mut operation.params.flood_fill, "")
+                                .on_hover_text(
+                                    "Fill the union of all closed contours in this operation as one region; holes stay empty",
+                                );
+                            flood.widget_info(|| {
+                                egui::WidgetInfo::selected(
+                                    egui::WidgetType::Checkbox,
+                                    true,
+                                    operation.params.flood_fill,
+                                    "Flood fill",
+                                )
+                            });
+                            ui.end_row();
                             let overscan_label = ui.label("Overscan (mm)");
                             ui.add(
                                 egui::DragValue::new(&mut operation.params.overscan_mm)
