@@ -1300,6 +1300,14 @@ impl BeamBurinApp {
                         self.offset_open = true;
                         ui.close();
                     }
+                    if ui
+                        .add_enabled(enabled, egui::Button::new("Wobble..."))
+                        .on_hover_text("Apply a deterministic hand-drawn wobble")
+                        .clicked()
+                    {
+                        self.wobble_open = true;
+                        ui.close();
+                    }
                 }).response.on_hover_text(crate::ui::icons::description("Combine"));
             }).response.on_hover_text(crate::ui::icons::description("Arrange"));
             ui.menu_button(icons::menu_label(ui, Icon::View, "View"), |ui| {

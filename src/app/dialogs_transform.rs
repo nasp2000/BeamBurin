@@ -662,6 +662,61 @@ impl BeamBurinApp {
         }
     }
 
+    pub(super) fn wobble_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.wobble_open;
+        let mut apply = false;
+        egui::Window::new("Wobble")
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(ctx.content_rect().center())
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                let amplitude_label = ui.label("Amplitude");
+                ui.add(
+                    egui::DragValue::new(&mut self.wobble_amplitude_mm)
+                        .speed(0.05)
+                        .range(0.0..=50.0)
+                        .suffix(" mm"),
+                )
+                .labelled_by(amplitude_label.id)
+                .on_hover_text("Maximum displacement from the original path");
+                let wavelength_label = ui.label("Wavelength");
+                ui.add(
+                    egui::DragValue::new(&mut self.wobble_wavelength_mm)
+                        .speed(0.1)
+                        .range(0.1..=500.0)
+                        .suffix(" mm"),
+                )
+                .labelled_by(wavelength_label.id)
+                .on_hover_text("Distance between noise features");
+                let seed_label = ui.label("Seed");
+                ui.add(egui::DragValue::new(&mut self.wobble_seed).speed(1))
+                    .labelled_by(seed_label.id)
+                    .on_hover_text("Same seed, wavelength and amplitude give the same result");
+                ui.weak("Deterministic hand-drawn look. Text is converted to paths.");
+                if ui.button("Apply").clicked() {
+                    apply = true;
+                }
+            });
+        if apply {
+            let options = crate::geometry::wobble::WobbleOptions {
+                amplitude_mm: self.wobble_amplitude_mm,
+                wavelength_mm: self.wobble_wavelength_mm,
+                seed: self.wobble_seed,
+            };
+            match self.editor.wobble_selection(options) {
+                Ok(report) => {
+                    self.status = format!("Wobbled {} shape(s)", report.objects);
+                    self.wobble_open = false;
+                }
+                Err(error) => self.status = format!("Wobble failed: {error}"),
+            }
+        } else {
+            self.wobble_open = open;
+        }
+    }
+
     pub(super) fn grid_array_window(&mut self, ctx: &egui::Context) {
         let mut open = self.grid_array_open;
         egui::Window::new("Grid array")

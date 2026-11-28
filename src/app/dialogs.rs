@@ -309,6 +309,9 @@ impl BeamBurinApp {
         if self.offset_open {
             self.offset_window(ctx);
         }
+        if self.wobble_open {
+            self.wobble_window(ctx);
+        }
         if self.simplify_open {
             self.simplify_window(ctx);
         }

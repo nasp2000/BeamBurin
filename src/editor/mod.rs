@@ -17,6 +17,7 @@ pub mod state;
 pub mod tools;
 pub mod trace;
 pub mod warp;
+pub mod wobble;
 
 pub use crate::document::arrays::{ArrayLayout, ArraySpec, Spacing};
 pub use canvas::CanvasState;

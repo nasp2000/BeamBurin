@@ -964,6 +964,27 @@ impl McpServer {
                     "objects": self.editor.document.objects.len()
                 }))
             }
+            "wobble_selection" => {
+                self.select_scope(arguments)?;
+                let options = crate::geometry::wobble::WobbleOptions {
+                    amplitude_mm: number(arguments, "amplitude").unwrap_or(0.5),
+                    wavelength_mm: number(arguments, "wavelength").unwrap_or(4.0),
+                    seed: arguments.get("seed").and_then(Value::as_u64).unwrap_or(1),
+                };
+                let report = self
+                    .editor
+                    .wobble_selection(options)
+                    .map_err(BeamError::InvalidInput)?;
+                Ok(json!({
+                    "objects": report.objects,
+                    "segments": report.segments,
+                    "bounds": report.bounds.map(|(low, high)| json!({
+                        "min_x": low.x, "min_y": low.y,
+                        "max_x": high.x, "max_y": high.y
+                    })),
+                    "converted_text": report.converted_text
+                }))
+            }
             "resize_selection" => {
                 self.select_scope(arguments)?;
                 let width = number(arguments, "width").ok_or_else(|| missing("width"))?;
@@ -2517,6 +2538,16 @@ fn tool_definitions() -> Vec<Value> {
                 "distance": {"type": "number"},
                 "ids": {"type": "array", "items": {"type": "string"}}
             }, "required": ["distance"]}),
+        ),
+        tool_with(
+            "wobble_selection",
+            "Apply a deterministic hand-drawn wobble to selected shapes. Same seed, wavelength and amplitude give the same result.",
+            json!({"type": "object", "properties": {
+                "ids": {"type": "array", "items": {"type": "string"}},
+                "amplitude": {"type": "number"},
+                "wavelength": {"type": "number"},
+                "seed": {"type": "integer"}
+            }}),
         ),
         tool_with(
             "resize_selection",

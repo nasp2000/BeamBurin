@@ -71,7 +71,7 @@ que já se sabe que faltam e servem para dimensionar os lotes.
 | G-05 | Biblioteca | **Biblioteca de artes**: formas reutilizáveis, formato próprio, arrastar entre bibliotecas | **Implementado**: biblioteca própria (`art_library.json`), adicionar seleção, arrastar/colocar no projeto, renomear e apagar; ficheiro inválido não corrompe; round-trip testado | REA (formato e fluxo) + craft-anything `formats` |
 | G-06 | Duplicação | **Copiar ao longo de um caminho** | **Implementado**: `ArrayLayout::Path` (N cópias, offset inicial, espaçamento ou distribuição uniforme, orientação tangente opcional) com UI/MCP e testes de contagem/posições | REA (parâmetros: nº, orientação, «selecionar resultado») |
 | G-07 | Imagem | **Trace de vários ficheiros** com as mesmas definições | **Implementado**: batch trace com mesmas opções, um objeto por imagem, falhas por ficheiro reportadas; UI/MCP/editor; teste com 3 fixtures (2 ok + 1 falha) | REA (lista de opções) + runtime |
-| G-08 | Texto | **Wobble** (aspeto desenhado à mão) | Ausente: `wobble` = 0 | REA (parâmetros) |
+| G-08 | Texto | **Wobble** (aspeto desenhado à mão) | **Implementado**: desvio determinístico por semente/comprimento de onda/amplitude; UI/MCP/editor; teste de reprodutibilidade | REA (parâmetros) |
 | G-09 | Gravação | **Comprimento da rampa** (subida/descida de potência) | Ausente: `ramp` só em comentário do importador DXF | REA + runtime (perfil de S no G-code) |
 | G-10 | Preenchimento | **Ângulo por passagem** além do cruzado | Parcial: `cross_hatch` booleano, ângulo único | REA (diálogo de operação) |
 | G-11 | Nós | **Barra de edição de nós** contextual | Ausente (`node_toolbar` = 0); nós só por menu/painel | craft-anything native (captura da barra) |
@@ -409,7 +409,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 | G-05 | Biblioteca de artes | **implementado** | Ficheiro próprio de formas (`art_library.json`, versão/validação atómica); adicionar seleção, arrastar/colocar no projeto, renomear e apagar; ficheiro inválido não corrompe; round-trip testado |
 | G-06 | Copiar ao longo de um caminho | **implementado** | N cópias ao longo de caminho aberto ou fechado, com orientação tangente opcional e deslocamento/início; teste de contagem e posições |
 | G-07 | Trace de vários ficheiros | **implementado** | Mesmas opções em vários ficheiros, um objeto por imagem, falhas por ficheiro; teste com três fixtures |
-| G-08 | *Wobble* | ausente | Desvio determinístico (mesma semente, mesmo resultado) com comprimento de onda e amplitude; teste de reprodutibilidade |
+| G-08 | *Wobble* | **implementado** | Desvio determinístico (mesma semente, mesmo resultado) com comprimento de onda e amplitude; UI/MCP/editor; teste de reprodutibilidade |
 | G-09 | Rampa de potência | ausente | Comprimento de rampa sobe e desce S no início e fim de cada linha; 0 desliga; teste do perfil de S |
 | G-10 | Ângulo por passagem | parcial (um ângulo + cruzado) | Ângulo por passagem com incremento; cruzado = duas passagens a 90°; teste dos ângulos emitidos |
 | G-19 | *Crop* de imagem por caminho | parcial (retangular) | Caminho selecionado recorta a imagem; aplicar, remover e achatar com undo; teste de pixels |

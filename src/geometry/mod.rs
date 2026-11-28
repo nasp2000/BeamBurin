@@ -15,6 +15,7 @@ pub mod spiral;
 pub mod tracing;
 pub mod transform;
 pub mod warp;
+pub mod wobble;
 
 #[allow(unused_imports)]
 pub use bezier::CubicBezier;
