@@ -376,7 +376,7 @@ mod tests {
         let item = item_from_selection("Two", &[a, b]).unwrap();
         assert_eq!(item.objects.len(), 2);
         for obj in &item.objects {
-            assert!(obj.layer_id.is_empty());
+            assert_eq!(obj.layer_id, "");
             assert!(obj.operation_id.is_none());
             assert!(obj.group_id.is_none());
         }
