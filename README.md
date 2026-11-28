@@ -1,70 +1,127 @@
 # BeamBurin
 
-Vector drawing and preparation of laser engraving and cutting jobs. BeamBurin
-turns drawings and images into a job file that you load into the sender of your
-choice. It is portable, works offline and **never controls a machine**.
+**BeamBurin is a vector drawing and laser job preparation application built in Rust with a single commitment: to be open, free and accessible to everyone.**
 
-Status: pre-1.0. CI builds and tests every push; there is no release channel or
-tagged version yet. The binary is a single executable on Windows x86_64 and
-Linux x86_64/aarch64.
+Desktop application for drawing, editing and preparing laser engraving and cutting jobs: an editable canvas, layers and operations, and a job file you load into the sender of your choice. BeamBurin **never controls a machine**.
 
-## What it does
+## Why BeamBurin
 
-- Draw and edit shapes, paths, text, images, layers and groups.
-- Import SVG, DXF, HPGL, PDF and raster images; export SVG, DXF, HPGL, EPS, PDF,
-  PNG and G-code.
-- Assign operations to layers or selections with speed, power, passes, kerf,
-  tabs, leads, fill patterns, offset and boolean tools.
-- Prepare raster work with dithering, tone curves, vectorisation and centreline
-  tracing.
-- Preview the job, estimate its duration, and keep reusable material, machine and
-  operation profiles.
-- Automate the editor through the local MCP bridge if you want to.
+- **Free and open.** MIT OR Apache-2.0 licensed, no account, no subscription and no telemetry.
+- **Offline by design.** Every operation runs on your machine; the program never calls the network.
+- **Portable.** One executable, no installer and no administrator rights. Windows x86_64 and Linux x86_64/aarch64.
+- **Transparent.** Imports report unsupported elements, exports warn about limits, and the job preview/estimate shows what will be sent.
+- **Familiar.** A drawing canvas, layers, operations, classic menus and tool panels, the way vector laser preparation has always been done.
+
+## What is inside
+
+### Drawing and document
+- Editable vector canvas with shapes, paths, text, images, groups and layers; select, move, transform, align, duplicate, undo and redo.
+- Multiple drawing tools and shape editing, including node editing, booleans, offset, array, mirror and corner tools.
+- Import SVG, DXF, HPGL, PDF and raster images; export SVG, DXF, HPGL, EPS, PDF, PNG and G-code.
+- Save native `.bwp` projects, keep recovery backups, and print reports.
+
+### Laser job preparation
+- Assign operations to layers or selections with speed, power, passes, kerf, tabs, leads, fill patterns, offset and order.
+- Prepare raster work with dithering, tone curves, adjustments, vectorisation and centreline tracing.
+- Preview the job, estimate duration and G-code size, and check the project before exporting.
+- Reusable material, machine, operation, image and art libraries/profiles.
+
+### Libraries and samples
+- Built-in material/operation profiles and reusable art library items that can be added from selection, renamed, deleted and placed/dragged into the project.
+- Reference recipes bind operation settings to material, machine and head as starting points, not promises.
 
 ## What it does not do
 
-- No serial/USB connection, streaming, homing, `$` settings, work-coordinate
-  systems, start/stop or connection profiles.
-- No installer, service, registry entry or administrator rights.
+- No serial/USB connection, streaming, homing, `$` settings, work-coordinate systems, start/stop or connection profiles.
+- No installer, service, registry entry or administrator requirement.
 - macOS is out of scope.
 
 The deliverable is a file. The sender and the machine remain your responsibility.
 
-## Build and test
+## Get started
 
-Rust 1.95 or newer. The project uses the 2024 edition and pins dependencies.
+### Builds
 
-```sh
+Status: pre-1.0. CI builds and tests every push; there is no release channel or tagged version yet. Portable executables are produced by CI for **Windows x86_64** and **Linux aarch64** (and Linux x86_64 in CI checks). Each build is a single executable with no installer, no registry and no administrator requirement.
+
+### Build from source
+
+Rust 1.95 or newer:
+
+```bash
 cargo build --release --locked
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
+./target/release/BeamBurin
 ```
 
-CI is the source of truth: formatting, clippy, tests (including headless UI tests
-with `egui_kittest`), `cargo-deny`, actionlint, an Xvfb smoke test and the
-Windows/Linux-aarch64 builds. There is no release workflow.
+The desktop UI uses eframe/egui. The engine, CLI, import/export and tests build as part of the normal workspace build.
 
-## Licences
+### First steps
 
-BeamBurin is licensed under the **MIT License or the Apache License 2.0**, at
-your option. See `LICENSE-MIT` and `LICENSE-APACHE`.
+1. Open a project/SVG (`File > Open...`) or start drawing with the canvas tools.
+2. Assign operations in the Cuts/Layers workflow and pick material/machine profiles as needed.
+3. Check the preview and estimate, then export G-code or a vector/raster format.
+4. Use Help for shortcuts, licenses and local agent setup.
 
-The binary embeds fonts and Rust crates under their own licences. The complete
-list and licence texts are in `THIRD_PARTY_NOTICES.md`, inside the application
-under **Help → Licenses**, and in the output of:
+## Command line
 
-```sh
-BeamBurin --licenses
+Every core workflow is also available without the window, which makes BeamBurin usable in scripts and CI:
+
+```bash
+BeamBurin info drawing.bwp
+BeamBurin import input.svg output.bwp
+BeamBurin export-svg input.bwp output.svg
+BeamBurin export-gcode input.bwp output.nc
+BeamBurin estimate input.bwp
+BeamBurin check input.bwp
+BeamBurin inspect input.bwp --json
+BeamBurin measure input.bwp --json
+BeamBurin apply input.bwp --batch plan.json --output result.bwp
 ```
 
-## Name and affiliation
+Run `BeamBurin --help` to see the full command list, or use the GUI for the same engine.
 
-This is an independent project. It is not affiliated with, endorsed by or
-sponsored by any other software vendor, and it does not use their names, logos
-or assets. File-format names are used only to describe interoperability.
+## Automation
+
+- `BeamBurin mcp --live` exposes the running editor to local agents over MCP stdio.
+- `BeamBurin mcp-http --listen 127.0.0.1:8766 --token ...` exposes MCP over HTTP with Bearer authentication for remote agents.
+- `BeamBurin live-request '<json-rpc>'` sends one JSON-RPC request to the running editor bridge.
+- Help > Assistant for agents... shows ready-to-copy client configuration.
+
+## Settings and data
+
+Application settings, profiles and libraries are stored in the BeamBurin data/config directories used by the application (portable next to the executable or the user data directory, depending on the environment). Nothing is sent anywhere.
+
+## Quality
+
+The public sources include a self-contained test suite for the engine and the interface:
+
+- unit and integration tests for document, geometry, import/export, G-code, raster, profiles and workflows;
+- deterministic boundary/error cases (invalid inputs, corrupt files, hostile inputs, missing files);
+- golden/reference fixtures produced by BeamBurin itself;
+- CLI end-to-end tests;
+- headless UI tests and an Xvfb smoke test in CI.
+
+GitHub Actions runs formatting, clippy, tests, cargo-deny and platform builds on every change.
 
 ## Contributing
 
-See `CONTRIBUTING.md`. Contributions are accepted under the Developer
-Certificate of Origin; sign your commits with `git commit -s`.
+Bug reports, files that break an import/export, translations and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change. Contributions are accepted under the Developer Certificate of Origin; sign your commits with `git commit -s`.
+
+## License and third-party notices
+
+BeamBurin is licensed under the **MIT License or the Apache License 2.0**, at your option. See [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).
+
+It is an independent project, not affiliated with, endorsed by, sponsored by or approved by any other software vendor. Names and marks of other products belong to their owners. File-format names are used only to describe interoperability.
+
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): complete notices for bundled fonts and locked dependencies.
+- Help → Licenses shows the same notices inside the application.
+- `BeamBurin --licenses` prints the embedded notices.
+
+The inventory is generated, not hand-maintained:
+
+```bash
+python3 scripts/third_party_notices.py
+python3 scripts/third_party_notices.py --check
+```
+
+`deny.toml` and CI checks keep dependency licences and sources under control.
