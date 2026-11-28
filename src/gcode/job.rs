@@ -1161,53 +1161,52 @@ fn flood_collect_contour_points(points: &[Point2]) -> Vec<(f64, f64)> {
     polygon
 }
 
+type FloodFillPolygons = (Vec<Vec<(f64, f64)>>, Vec<Vec<(f64, f64)>>, bool);
+
 fn flood_fill_object_polygons(
     _document: &Document,
     object: &Object,
     is_hole: bool,
-) -> (Vec<Vec<(f64, f64)>>, Vec<Vec<(f64, f64)>>, bool) {
+) -> FloodFillPolygons {
     let mut solids = Vec::new();
     let mut holes = Vec::new();
     let mut open = false;
-    match &object.shape {
-        Shape::Text(text) => {
-            let Ok(paths) = crate::objects::text_to_paths(text) else {
-                return (solids, holes, open);
-            };
-            let parents = crate::geometry::path::contour_parents(&paths);
-            for (index, path) in paths.iter().enumerate() {
-                if !path.closed {
-                    open = true;
-                    continue;
-                }
-                let pts = path.transform(&object.transform).flatten(0.2);
-                let poly = flood_collect_contour_points(&pts);
-                if poly.len() < 3 {
-                    continue;
-                }
-                if parents[index].is_some() {
-                    holes.push(poly);
-                } else {
-                    solids.push(poly);
-                }
+    if let Shape::Text(text) = &object.shape {
+        let Ok(paths) = crate::objects::text_to_paths(text) else {
+            return (solids, holes, open);
+        };
+        let parents = crate::geometry::path::contour_parents(&paths);
+        for (index, path) in paths.iter().enumerate() {
+            if !path.closed {
+                open = true;
+                continue;
+            }
+            let pts = path.transform(&object.transform).flatten(0.2);
+            let poly = flood_collect_contour_points(&pts);
+            if poly.len() < 3 {
+                continue;
+            }
+            if parents[index].is_some() {
+                holes.push(poly);
+            } else {
+                solids.push(poly);
             }
         }
-        _ => {
-            let path = object.world_path();
-            let pts = path.flatten(0.2);
-            if !path.closed {
-                if pts.len() >= 2 {
-                    open = true;
-                }
-                return (solids, holes, open);
+    } else {
+        let path = object.world_path();
+        let pts = path.flatten(0.2);
+        if !path.closed {
+            if pts.len() >= 2 {
+                open = true;
             }
-            let poly = flood_collect_contour_points(&pts);
-            if poly.len() >= 3 {
-                if is_hole {
-                    holes.push(poly);
-                } else {
-                    solids.push(poly);
-                }
+            return (solids, holes, open);
+        }
+        let poly = flood_collect_contour_points(&pts);
+        if poly.len() >= 3 {
+            if is_hole {
+                holes.push(poly);
+            } else {
+                solids.push(poly);
             }
         }
     }
@@ -4968,6 +4967,7 @@ mod kerf_direction_tests {
         outer.name = "Outer".to_string();
         outer.operation_id = Some("fill".to_string());
         document.add_object(outer);
+        let outer_id = document.objects[0].id.clone();
         let mut hole = Object::new(
             layer_id,
             Shape::Rect {
@@ -4979,6 +4979,7 @@ mod kerf_direction_tests {
         hole.name = "Hole".to_string();
         hole.transform = crate::geometry::Transform2::translate(7.0, 7.0);
         hole.operation_id = Some("fill".to_string());
+        hole.hole_of = Some(outer_id);
         document.add_object(hole);
 
         let (toolpaths, _warnings) = build_toolpaths(&document);
