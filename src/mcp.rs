@@ -3292,6 +3292,18 @@ fn array_layout(arguments: &Value) -> Result<crate::document::ArrayLayout> {
                 .and_then(Value::as_bool)
                 .unwrap_or(true),
         }
+    } else if kind == "path" {
+        crate::document::ArrayLayout::Path {
+            path_id: string(arguments, "path_id").ok_or_else(|| missing("path_id"))?,
+            copies: usize::try_from(arguments.get("copies").and_then(Value::as_u64).unwrap_or(4))
+                .unwrap_or(4),
+            start_offset_mm: number(arguments, "start_offset_mm").unwrap_or(0.0),
+            spacing_mm: number(arguments, "spacing_mm").unwrap_or(0.0),
+            rotate_to_tangent: arguments
+                .get("rotate_to_tangent")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        }
     } else {
         crate::document::ArrayLayout::Grid {
             columns: usize::try_from(

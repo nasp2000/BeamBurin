@@ -52,6 +52,22 @@ pub enum ArrayLayout {
         #[serde(default = "default_true")]
         rotate_copies: bool,
     },
+    /// Copies placed along another object's path.
+    Path {
+        /// Object id of the path to follow.
+        path_id: String,
+        /// Copies beyond the base shapes; cells = copies + 1.
+        copies: usize,
+        /// Distance from path start for the first copy, in mm.
+        #[serde(default)]
+        start_offset_mm: f64,
+        /// Distance between copies in mm. 0 distributes copies evenly along the path.
+        #[serde(default)]
+        spacing_mm: f64,
+        /// Rotate each copy to the path tangent at its placement point.
+        #[serde(default)]
+        rotate_to_tangent: bool,
+    },
 }
 
 const fn default_true() -> bool {
@@ -70,7 +86,7 @@ impl ArrayLayout {
     pub fn cells(&self) -> usize {
         match self {
             Self::Grid { columns, rows, .. } => columns.saturating_mul(*rows),
-            Self::Circular { copies, .. } => copies.saturating_add(1),
+            Self::Circular { copies, .. } | Self::Path { copies, .. } => copies.saturating_add(1),
         }
     }
 
@@ -128,6 +144,27 @@ impl ArrayLayout {
                 }
                 if !center_x.is_finite() || !center_y.is_finite() || !start_degrees.is_finite() {
                     return Err("the array centre and start must be finite".to_string());
+                }
+                Ok(())
+            }
+            Self::Path {
+                path_id,
+                copies,
+                start_offset_mm,
+                spacing_mm,
+                ..
+            } => {
+                if path_id.trim().is_empty() {
+                    return Err("path array needs a path object".to_string());
+                }
+                if !(1..=500).contains(copies) {
+                    return Err("copies must be between 1 and 500".to_string());
+                }
+                if !start_offset_mm.is_finite() || start_offset_mm.abs() > 100_000.0 {
+                    return Err("the start offset must be finite".to_string());
+                }
+                if !spacing_mm.is_finite() || *spacing_mm < 0.0 || *spacing_mm > 100_000.0 {
+                    return Err("spacing must be finite and non-negative".to_string());
                 }
                 Ok(())
             }
@@ -232,8 +269,58 @@ impl ArrayLayout {
                     ))
                 }
             }
+            Self::Path { .. } => None,
         }
     }
+}
+
+fn path_sample_at(path: &crate::geometry::Path, mut distance: f64) -> Option<(Point2, f64)> {
+    let total = path.approximate_length();
+    if !total.is_finite() || total <= 1e-9 {
+        return None;
+    }
+    if path.closed {
+        distance = distance.rem_euclid(total);
+    } else {
+        distance = distance.clamp(0.0, total);
+    }
+    let mut remaining = distance;
+    for seg in &path.segments {
+        let (len, sample) = match seg {
+            crate::geometry::PathSegment::Line { from, to } => {
+                let len = from.distance(*to);
+                (len, None)
+            }
+            crate::geometry::PathSegment::Cubic(c) => {
+                let len = c.approx_length(24);
+                (len, Some(c))
+            }
+        };
+        if remaining <= len || (seg == path.segments.last().unwrap() && !path.closed) {
+            let t = if len <= 1e-9 {
+                0.0
+            } else {
+                (remaining / len).clamp(0.0, 1.0)
+            };
+            return match sample {
+                Some(c) => {
+                    let p = c.eval(t);
+                    let tan = c.tangent(t);
+                    Some((p, tan.y.atan2(tan.x)))
+                }
+                None => {
+                    let (from, to) = match seg {
+                        crate::geometry::PathSegment::Line { from, to } => (from, to),
+                        crate::geometry::PathSegment::Cubic(_) => unreachable!(),
+                    };
+                    let p = Point2::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+                    Some((p, (to.y - from.y).atan2(to.x - from.x)))
+                }
+            };
+        }
+        remaining -= len;
+    }
+    path.last_point().map(|p| (p, 0.0))
 }
 
 impl ArraySpec {
@@ -261,6 +348,23 @@ impl ArraySpec {
             if object.array_id.is_some() {
                 return Err(format!(
                     "array '{}': a copy cannot be a base shape",
+                    self.name
+                ));
+            }
+        }
+        if let ArrayLayout::Path { path_id, .. } = &self.layout {
+            let Some(path_obj) = document.object(path_id) else {
+                return Err(format!(
+                    "array '{}': missing path object {path_id}",
+                    self.name
+                ));
+            };
+            if path_obj.world_path().segments.is_empty() {
+                return Err(format!("array '{}': path object has no path", self.name));
+            }
+            if self.source_ids.iter().any(|id| id == path_id) {
+                return Err(format!(
+                    "array '{}': the path object cannot also be a copied shape",
                     self.name
                 ));
             }
@@ -351,9 +455,68 @@ impl Document {
                 continue;
             };
             let cells = array.layout.cells();
+            let path_info = if let ArrayLayout::Path {
+                path_id,
+                copies,
+                start_offset_mm,
+                spacing_mm,
+                rotate_to_tangent,
+            } = &array.layout
+            {
+                self.object(path_id).map(|o| {
+                    let p = o.world_path();
+                    let len = p.approximate_length();
+                    (
+                        p,
+                        *copies,
+                        *start_offset_mm,
+                        *spacing_mm,
+                        *rotate_to_tangent,
+                        len,
+                    )
+                })
+            } else {
+                None
+            };
             let mut generated: Vec<Object> = Vec::new();
             for cell in 1..cells {
-                let Some(transform) = array.layout.cell_transform(cell, bounds) else {
+                let Some(transform) = (if let Some((
+                    path,
+                    copies,
+                    start_offset_mm,
+                    spacing_mm,
+                    rotate_to_tangent,
+                    len,
+                )) = &path_info
+                {
+                    let copies = *copies;
+                    let distance = if *spacing_mm > 0.0 {
+                        *start_offset_mm + f64::from(cell.saturating_sub(1) as u32) * *spacing_mm
+                    } else if copies == 0 {
+                        *start_offset_mm
+                    } else if path.closed {
+                        *start_offset_mm
+                            + *len * f64::from(cell.saturating_sub(1) as u32)
+                                / f64::from(copies as u32)
+                    } else {
+                        *start_offset_mm
+                            + *len * f64::from(cell.saturating_sub(1) as u32)
+                                / f64::from(copies.saturating_sub(1).max(1) as u32)
+                    };
+                    path_sample_at(path, distance).map(|(point, angle)| {
+                        let anchor = Point2::new(
+                            f64::midpoint(bounds.0.x, bounds.1.x),
+                            f64::midpoint(bounds.0.y, bounds.1.y),
+                        );
+                        let mut t = Transform2::translate(point.x - anchor.x, point.y - anchor.y);
+                        if *rotate_to_tangent {
+                            t = t.compose(&Transform2::rotate_around(angle, point.x, point.y));
+                        }
+                        t
+                    })
+                } else {
+                    array.layout.cell_transform(cell, bounds)
+                }) else {
                     continue;
                 };
                 #[allow(clippy::cast_possible_truncation)]
@@ -690,5 +853,110 @@ mod tests {
         assert_eq!(document.arrays.len(), 0);
         assert_ne!(warnings.len(), 0);
         assert_eq!(document.objects.len(), 1);
+    }
+
+    #[test]
+    fn path_array_places_copies_and_count() {
+        let mut document = Document::new("Array", 300.0, 200.0);
+        let layer = document.layers[0].id.clone();
+        let source = rect(&mut document, 0.0, 0.0, 10.0, 10.0);
+        let mut path_obj = Object::new(
+            layer,
+            Shape::Path(crate::geometry::Path::from_nodes(
+                &[
+                    crate::geometry::path::PathNode {
+                        point: Point2::new(0.0, 0.0),
+                        handle_in: None,
+                        handle_out: None,
+                    },
+                    crate::geometry::path::PathNode {
+                        point: Point2::new(100.0, 0.0),
+                        handle_in: None,
+                        handle_out: None,
+                    },
+                ],
+                false,
+            )),
+        );
+        let path_id = path_obj.id.clone();
+        document.add_object(path_obj);
+        document.arrays.push(ArraySpec {
+            id: "array".to_string(),
+            name: "Path array".to_string(),
+            source_ids: vec![source],
+            layout: ArrayLayout::Path {
+                path_id,
+                copies: 4,
+                start_offset_mm: 0.0,
+                spacing_mm: 0.0,
+                rotate_to_tangent: false,
+            },
+        });
+        document.expand_arrays();
+        assert_eq!(document.objects.len(), 6); // source + path + 4 copies
+        let mut centers: Vec<f64> = document
+            .objects
+            .iter()
+            .filter(|o| o.array_id.as_deref() == Some("array"))
+            .map(|o| {
+                let (min, max) = o.bounds().unwrap();
+                f64::midpoint(min.x, max.x)
+            })
+            .collect();
+        centers.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        assert_eq!(centers.len(), 4);
+        // evenly distributed over open path length 100 with 4 extra copies => 5 cells total
+        assert!((centers[0] - 30.0).abs() < 1e-6, "{centers:?}");
+        assert!((centers[3] - 105.0).abs() < 1e-6, "{centers:?}");
+    }
+
+    #[test]
+    fn path_array_rotate_to_tangent() {
+        let mut document = Document::new("Array", 300.0, 200.0);
+        let layer = document.layers[0].id.clone();
+        let source = rect(&mut document, 0.0, 0.0, 10.0, 2.0);
+        let mut path_obj = Object::new(
+            layer,
+            Shape::Path(crate::geometry::Path::from_nodes(
+                &[
+                    crate::geometry::path::PathNode {
+                        point: Point2::new(0.0, 0.0),
+                        handle_in: None,
+                        handle_out: None,
+                    },
+                    crate::geometry::path::PathNode {
+                        point: Point2::new(0.0, 100.0),
+                        handle_in: None,
+                        handle_out: None,
+                    },
+                ],
+                false,
+            )),
+        );
+        let path_id = path_obj.id.clone();
+        document.add_object(path_obj);
+        document.arrays.push(ArraySpec {
+            id: "array".to_string(),
+            name: "Path array".to_string(),
+            source_ids: vec![source],
+            layout: ArrayLayout::Path {
+                path_id,
+                copies: 1,
+                start_offset_mm: 50.0,
+                spacing_mm: 0.0,
+                rotate_to_tangent: true,
+            },
+        });
+        document.expand_arrays();
+        let copy = document
+            .objects
+            .iter()
+            .find(|o| o.array_id.as_deref() == Some("array"))
+            .unwrap();
+        let (min, max) = copy.bounds().unwrap();
+        // rotated 90deg around center placed at y=50 on vertical path
+        let w = max.x - min.x;
+        let h = max.y - min.y;
+        assert!(h > w, "expected rotated tall bounds, got {w}x{h}");
     }
 }

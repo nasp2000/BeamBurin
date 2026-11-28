@@ -782,6 +782,128 @@ impl BeamBurinApp {
         self.grid_array_open = open && self.grid_array_open;
     }
 
+    pub(super) fn copy_along_path_window(&mut self, ctx: &egui::Context) {
+        let mut open_window = self.copy_along_path_open;
+        egui::Window::new("Copy along path")
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(ctx.content_rect().center())
+            .open(&mut open_window)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                let selected: Vec<(String, String)> = self
+                    .editor
+                    .selection
+                    .ids()
+                    .iter()
+                    .filter_map(|id| self.editor.document.object(id))
+                    .filter(|obj| !obj.world_path().segments.is_empty())
+                    .map(|obj| (obj.id.clone(), obj.name.clone()))
+                    .collect();
+                if self
+                    .copy_along_path_id
+                    .as_ref()
+                    .is_none_or(|id| !selected.iter().any(|(sid, _)| sid == id))
+                {
+                    self.copy_along_path_id = selected.first().map(|(id, _)| id.clone());
+                }
+                ui.horizontal(|ui| {
+                    ui.label("Path");
+                    egui::ComboBox::from_id_salt("copy-along-path-id")
+                        .selected_text(
+                            self.copy_along_path_id
+                                .as_ref()
+                                .and_then(|id| selected.iter().find(|(sid, _)| sid == id))
+                                .map(|(_, name)| name.as_str())
+                                .unwrap_or("Select a path"),
+                        )
+                        .show_ui(ui, |ui| {
+                            for (id, name) in &selected {
+                                ui.selectable_value(
+                                    &mut self.copy_along_path_id,
+                                    Some(id.clone()),
+                                    name,
+                                );
+                            }
+                        });
+                });
+                ui.horizontal(|ui| {
+                    let label = ui.label("Copies");
+                    ui.add(
+                        egui::DragValue::new(&mut self.copy_along_path_copies)
+                            .speed(1)
+                            .range(1..=500),
+                    )
+                    .labelled_by(label.id);
+                });
+                ui.horizontal(|ui| {
+                    let label = ui.label("Spacing");
+                    ui.add(
+                        egui::DragValue::new(&mut self.copy_along_path_spacing_mm)
+                            .speed(0.5)
+                            .range(0.0..=10000.0)
+                            .suffix(" mm"),
+                    )
+                    .labelled_by(label.id)
+                    .on_hover_text("0 distributes copies evenly along the path");
+                });
+                ui.horizontal(|ui| {
+                    let label = ui.label("Start offset");
+                    ui.add(
+                        egui::DragValue::new(&mut self.copy_along_path_start_offset_mm)
+                            .speed(0.5)
+                            .range(-10000.0..=10000.0)
+                            .suffix(" mm"),
+                    )
+                    .labelled_by(label.id);
+                });
+                ui.checkbox(
+                    &mut self.copy_along_path_rotate_tangent,
+                    "Rotate to tangent",
+                );
+                let Some(path_id) = self.copy_along_path_id.clone() else {
+                    ui.weak("Select a path object as part of the selection.");
+                    return;
+                };
+                let source_ids: Vec<String> = self
+                    .editor
+                    .selection
+                    .ids()
+                    .iter()
+                    .filter(|id| *id != &path_id)
+                    .cloned()
+                    .collect();
+                ui.label(format!(
+                    "Creates {} copies of {} object(s) along the selected path.",
+                    self.copy_along_path_copies,
+                    source_ids.len()
+                ));
+                if ui
+                    .add_enabled(!source_ids.is_empty(), egui::Button::new("Create array"))
+                    .clicked()
+                {
+                    let layout = crate::editor::ArrayLayout::Path {
+                        path_id: path_id.clone(),
+                        copies: self.copy_along_path_copies,
+                        start_offset_mm: self.copy_along_path_start_offset_mm,
+                        spacing_mm: self.copy_along_path_spacing_mm,
+                        rotate_to_tangent: self.copy_along_path_rotate_tangent,
+                    };
+                    match self.editor.create_array(layout, &source_ids) {
+                        Ok(_) => {
+                            self.status = format!(
+                                "Created path array with {} copies",
+                                self.copy_along_path_copies
+                            );
+                            self.copy_along_path_open = false;
+                        }
+                        Err(error) => self.status = error,
+                    }
+                }
+            });
+        self.copy_along_path_open = open_window && self.copy_along_path_open;
+    }
+
     pub(super) fn circular_array_window(&mut self, ctx: &egui::Context) {
         let mut open = self.circular_array_open;
         egui::Window::new("Circular array")

@@ -268,6 +268,14 @@ impl EditorState {
                 *center_x = center.x;
                 *center_y = center.y;
             }
+            ArrayLayout::Path {
+                start_offset_mm,
+                spacing_mm,
+                ..
+            } => {
+                *start_offset_mm *= scale;
+                *spacing_mm *= scale;
+            }
         }
     }
 }

@@ -295,6 +295,9 @@ impl BeamBurinApp {
         if self.circular_array_open {
             self.circular_array_window(ctx);
         }
+        if self.copy_along_path_open {
+            self.copy_along_path_window(ctx);
+        }
         if self.offset_open {
             self.offset_window(ctx);
         }

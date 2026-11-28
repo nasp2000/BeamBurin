@@ -1551,6 +1551,18 @@ impl BeamBurinApp {
                     if icons::icon_button_enabled(
                         ui,
                         has_selection,
+                        Icon::TextOnPath,
+                        18.0,
+                        "Copy along path",
+                        "Copy the selection along a path",
+                    )
+                    .clicked()
+                    {
+                        self.copy_along_path_open = true;
+                    }
+                    if icons::icon_button_enabled(
+                        ui,
+                        has_selection,
                         Icon::Offset,
                         18.0,
                         "Offset",
