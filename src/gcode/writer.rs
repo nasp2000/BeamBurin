@@ -273,9 +273,11 @@ fn apply_ramp(moves: &[Move], default_power: f64, ramp_length_mm: f64) -> Vec<Mo
         return moves.to_vec();
     }
     let mut out = Vec::with_capacity(moves.len());
+    let mut pos: Option<(f64, f64)> = None;
     let mut i = 0;
     while i < moves.len() {
         if moves[i].kind != MoveKind::Cut {
+            pos = Some((moves[i].x, moves[i].y));
             out.push(moves[i]);
             i += 1;
             continue;
@@ -284,19 +286,39 @@ fn apply_ramp(moves: &[Move], default_power: f64, ramp_length_mm: f64) -> Vec<Mo
         while i < moves.len() && moves[i].kind == MoveKind::Cut {
             i += 1;
         }
-        out.extend(ramp_run(&moves[start..i], default_power, ramp_length_mm));
+        let run = &moves[start..i];
+        let ramped = ramp_run(pos, run, default_power, ramp_length_mm);
+        if let Some(last) = ramped.last() {
+            pos = Some((last.x, last.y));
+        }
+        out.extend(ramped);
     }
     out
 }
 
-fn ramp_run(run: &[Move], default_power: f64, ramp_length_mm: f64) -> Vec<Move> {
-    if run.len() < 2 {
+fn ramp_run(
+    start_pos: Option<(f64, f64)>,
+    run: &[Move],
+    default_power: f64,
+    ramp_length_mm: f64,
+) -> Vec<Move> {
+    if run.is_empty() {
+        return Vec::new();
+    }
+    let mut points: Vec<(f64, f64, f64)> = Vec::with_capacity(run.len() + 1);
+    if let Some((sx, sy)) = start_pos {
+        points.push((sx, sy, run[0].power.unwrap_or(default_power)));
+    }
+    for m in run {
+        points.push((m.x, m.y, m.power.unwrap_or(default_power)));
+    }
+    if points.len() < 2 {
         return run.to_vec();
     }
-    let mut lengths = Vec::with_capacity(run.len() - 1);
+    let mut lengths = Vec::with_capacity(points.len() - 1);
     let mut total = 0.0;
-    for pair in run.windows(2) {
-        let len = ((pair[1].x - pair[0].x).powi(2) + (pair[1].y - pair[0].y).powi(2)).sqrt();
+    for pair in points.windows(2) {
+        let len = ((pair[1].0 - pair[0].0).powi(2) + (pair[1].1 - pair[0].1).powi(2)).sqrt();
         lengths.push(len);
         total += len;
     }
@@ -312,62 +334,60 @@ fn ramp_run(run: &[Move], default_power: f64, ramp_length_mm: f64) -> Vec<Move> 
     boundaries.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
 
     let mut out = Vec::new();
-    out.push(run[0]);
+    let has_start = start_pos.is_some();
+    if !has_start {
+        let base = points[0].2;
+        out.push(Move {
+            kind: MoveKind::Cut,
+            x: points[0].0,
+            y: points[0].1,
+            power: Some(base * ramp_factor(0.0, total, ramp)),
+        });
+    }
+
     let mut travelled = 0.0;
-    for (seg_idx, pair) in run.windows(2).enumerate() {
+    for (seg_idx, pair) in points.windows(2).enumerate() {
         let seg_len = lengths[seg_idx];
         let seg_start = travelled;
         let seg_end = travelled + seg_len;
-        let p0 = pair[0];
-        let p1 = pair[1];
-        let power0 = p0.power.unwrap_or(default_power);
-        let power1 = p1.power.unwrap_or(default_power);
-        let mut local = Vec::new();
-        for b in &boundaries {
-            if *b > seg_start + 1e-9 && *b < seg_end - 1e-9 {
-                local.push(*b);
-            }
-        }
+        let (x0, y0, power0) = pair[0];
+        let (x1, y1, power1) = pair[1];
+        let mut local: Vec<f64> = boundaries
+            .iter()
+            .copied()
+            .filter(|b| *b > seg_start + 1e-9 && *b < seg_end - 1e-9)
+            .collect();
         local.sort_by(f64::total_cmp);
         local.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
+
         let mut prev_d = seg_start;
-        let mut prev_x = p0.x;
-        let mut prev_y = p0.y;
         let mut prev_power = power0;
         for d in local {
             let t = (d - seg_start) / seg_len;
-            let x = p0.x + (p1.x - p0.x) * t;
-            let y = p0.y + (p1.y - p0.y) * t;
-            let base = prev_power + (power1 - prev_power) * ((d - prev_d) / seg_len);
-            let factor = ramp_factor(d, total, ramp);
+            let x = x0 + (x1 - x0) * t;
+            let y = y0 + (y1 - y0) * t;
+            let base = prev_power + (power1 - prev_power) * ((d - prev_d) / seg_len.max(1e-9));
             out.push(Move {
                 kind: MoveKind::Cut,
                 x,
                 y,
-                power: Some(base * factor),
+                power: Some(base * ramp_factor(d, total, ramp)),
             });
             prev_d = d;
-            prev_x = x;
-            prev_y = y;
             prev_power = base;
         }
         let end_factor = ramp_factor(seg_end, total, ramp);
         let base_end =
             prev_power + (power1 - prev_power) * ((seg_end - prev_d) / seg_len.max(1e-9));
-        let _ = (prev_x, prev_y);
         out.push(Move {
             kind: MoveKind::Cut,
-            x: p1.x,
-            y: p1.y,
+            x: x1,
+            y: y1,
             power: Some(base_end * end_factor),
         });
         travelled = seg_end;
     }
-    // normalize first point power too
-    if let Some(first) = out.first_mut() {
-        let base = first.power.unwrap_or(run[0].power.unwrap_or(default_power));
-        first.power = Some(base * ramp_factor(0.0, total, ramp));
-    }
+
     out
 }
 
