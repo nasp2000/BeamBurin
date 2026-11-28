@@ -906,8 +906,11 @@ mod tests {
         centers.sort_by(|a, b| a.partial_cmp(b).unwrap());
         assert_eq!(centers.len(), 4);
         // evenly distributed over open path length 100 with 4 extra copies => 5 cells total
-        assert!((centers[0] - 30.0).abs() < 1e-6, "{centers:?}");
-        assert!((centers[3] - 105.0).abs() < 1e-6, "{centers:?}");
+        // cell 1..=4 placed at 0, 33.33, 66.67, 100; source anchor (center 5) maps to those points
+        assert!((centers[0] - 0.0).abs() < 1e-6, "{centers:?}");
+        assert!((centers[1] - 100.0 / 3.0).abs() < 1e-6, "{centers:?}");
+        assert!((centers[2] - 200.0 / 3.0).abs() < 1e-6, "{centers:?}");
+        assert!((centers[3] - 100.0).abs() < 1e-6, "{centers:?}");
     }
 
     #[test]

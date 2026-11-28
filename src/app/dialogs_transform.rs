@@ -814,8 +814,7 @@ impl BeamBurinApp {
                             self.copy_along_path_id
                                 .as_ref()
                                 .and_then(|id| selected.iter().find(|(sid, _)| sid == id))
-                                .map(|(_, name)| name.as_str())
-                                .unwrap_or("Select a path"),
+                                .map_or("Select a path", |(_, name)| name.as_str()),
                         )
                         .show_ui(ui, |ui| {
                             for (id, name) in &selected {
