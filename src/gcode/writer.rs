@@ -216,6 +216,15 @@ impl GCodeWriter {
                 }
                 MoveKind::Cut => {
                     let power = movement.power.unwrap_or(toolpath.power);
+                    let same_pos =
+                        position.is_some_and(|(x, y)| same_position(x, y, movement.x, movement.y));
+                    if same_pos {
+                        if laser_on && (power - current_power).abs() > 0.5 {
+                            let _ = write!(out, "S{power:.0}{newline}");
+                        }
+                        current_power = power;
+                        continue;
+                    }
                     if laser_on {
                         if (power - current_power).abs() > 0.5 {
                             let _ = write!(out, "S{power:.0}{newline}");
@@ -448,6 +457,10 @@ fn fmt_num(value: f64, decimals: usize) -> String {
     text
 }
 
+fn same_position(x1: f64, y1: f64, x2: f64, y2: f64) -> bool {
+    (x1 - x2).abs() <= 1e-9 && (y1 - y2).abs() <= 1e-9
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -595,6 +608,15 @@ mod tests {
         let s_values: Vec<f64> = text
             .lines()
             .filter_map(|line| {
+                let line = line.trim();
+                if let Some(rest) = line.strip_prefix("S") {
+                    if rest
+                        .chars()
+                        .all(|c| c.is_ascii_digit() || c == '.' || c == '-')
+                    {
+                        return rest.parse().ok();
+                    }
+                }
                 let pos = line.find(" S")?;
                 let rest = &line[pos + 2..];
                 let num: String = rest
