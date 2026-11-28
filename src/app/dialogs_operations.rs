@@ -366,6 +366,15 @@ impl BeamBurinApp {
                             )
                             .labelled_by(overscan_label.id).on_hover_text(crate::ui::icons::field("Overscan (mm)"));
                             ui.end_row();
+                            let ramp_label = ui.label("Ramp length (mm)");
+                            ui.add(
+                                egui::DragValue::new(&mut operation.params.ramp_length_mm)
+                                    .speed(0.1)
+                                    .range(0.0..=50.0),
+                            )
+                            .labelled_by(ramp_label.id)
+                            .on_hover_text("Ramp power up at start and down at end of each cut line; 0 disables");
+                            ui.end_row();
                             let kerf_label = ui.label("Kerf (mm)");
                             ui.add(
                                 egui::DragValue::new(&mut operation.params.kerf_mm)

@@ -46,6 +46,8 @@ pub struct Toolpath {
     /// Extra cut emitted once after the last pass, retracing the start of a
     /// closed contour. Empty when the operation has no overcut.
     pub overcut: Vec<Move>,
+    /// Ramp length in millimetres for power ramping up/down on cut lines.
+    pub ramp_length_mm: f64,
 }
 
 impl Toolpath {
@@ -62,6 +64,7 @@ impl Toolpath {
             air_assist: false,
             constant_power: false,
             overcut: Vec::new(),
+            ramp_length_mm: 0.0,
         }
     }
 

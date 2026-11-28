@@ -94,6 +94,8 @@ impl GCodeWriter {
         let mut position: Option<(f64, f64)> = None;
         let mut laser_on = false;
         let mut current_power = 0.0;
+        let moves = apply_ramp(&toolpath.moves, toolpath.power, toolpath.ramp_length_mm);
+        let overcut = apply_ramp(&toolpath.overcut, toolpath.power, toolpath.ramp_length_mm);
         for pass in 0..toolpath.passes {
             if pass > 0 {
                 let _ = write!(out, "S0{newline}");
@@ -101,8 +103,8 @@ impl GCodeWriter {
             laser_on = false;
             current_power = 0.0;
             let mut index = 0;
-            while index < toolpath.moves.len() {
-                let movement = toolpath.moves[index];
+            while index < moves.len() {
+                let movement = moves[index];
                 match movement.kind {
                     MoveKind::Travel => {
                         if laser_on {
@@ -125,7 +127,7 @@ impl GCodeWriter {
                         let power = movement.power.unwrap_or(toolpath.power);
                         let arc = if self.options.arcs {
                             position.and_then(|start| {
-                                arc_run(&toolpath.moves, index, start, power, toolpath.power)
+                                arc_run(&moves, index, start, power, toolpath.power)
                             })
                         } else {
                             None
@@ -191,7 +193,7 @@ impl GCodeWriter {
             }
         }
         // The overcut tail is emitted once, after every pass has run.
-        for movement in &toolpath.overcut {
+        for movement in &overcut {
             match movement.kind {
                 MoveKind::Travel => {
                     if position.is_some_and(|(x, y)| {
@@ -266,6 +268,122 @@ impl GCodeWriter {
 ///
 /// The run stops at the first travel, power change or point that leaves the
 /// circle, so an arc never carries a power change inside it.
+fn apply_ramp(moves: &[Move], default_power: f64, ramp_length_mm: f64) -> Vec<Move> {
+    if ramp_length_mm <= 0.0 || moves.is_empty() {
+        return moves.to_vec();
+    }
+    let mut out = Vec::with_capacity(moves.len());
+    let mut i = 0;
+    while i < moves.len() {
+        if moves[i].kind != MoveKind::Cut {
+            out.push(moves[i]);
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < moves.len() && moves[i].kind == MoveKind::Cut {
+            i += 1;
+        }
+        out.extend(ramp_run(&moves[start..i], default_power, ramp_length_mm));
+    }
+    out
+}
+
+fn ramp_run(run: &[Move], default_power: f64, ramp_length_mm: f64) -> Vec<Move> {
+    if run.len() < 2 {
+        return run.to_vec();
+    }
+    let mut lengths = Vec::with_capacity(run.len() - 1);
+    let mut total = 0.0;
+    for pair in run.windows(2) {
+        let len = ((pair[1].x - pair[0].x).powi(2) + (pair[1].y - pair[0].y).powi(2)).sqrt();
+        lengths.push(len);
+        total += len;
+    }
+    if total <= 1e-9 {
+        return run.to_vec();
+    }
+    let ramp = ramp_length_mm.min(total / 2.0);
+    if ramp <= 1e-9 {
+        return run.to_vec();
+    }
+    let mut boundaries = vec![0.0, ramp, (total - ramp).max(ramp), total];
+    boundaries.sort_by(f64::total_cmp);
+    boundaries.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
+
+    let mut out = Vec::new();
+    out.push(run[0]);
+    let mut travelled = 0.0;
+    for (seg_idx, pair) in run.windows(2).enumerate() {
+        let seg_len = lengths[seg_idx];
+        let seg_start = travelled;
+        let seg_end = travelled + seg_len;
+        let p0 = pair[0];
+        let p1 = pair[1];
+        let power0 = p0.power.unwrap_or(default_power);
+        let power1 = p1.power.unwrap_or(default_power);
+        let mut local = Vec::new();
+        for b in &boundaries {
+            if *b > seg_start + 1e-9 && *b < seg_end - 1e-9 {
+                local.push(*b);
+            }
+        }
+        local.sort_by(f64::total_cmp);
+        local.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
+        let mut prev_d = seg_start;
+        let mut prev_x = p0.x;
+        let mut prev_y = p0.y;
+        let mut prev_power = power0;
+        for d in local {
+            let t = (d - seg_start) / seg_len;
+            let x = p0.x + (p1.x - p0.x) * t;
+            let y = p0.y + (p1.y - p0.y) * t;
+            let base = prev_power + (power1 - prev_power) * ((d - prev_d) / seg_len);
+            let factor = ramp_factor(d, total, ramp);
+            out.push(Move {
+                kind: MoveKind::Cut,
+                x,
+                y,
+                power: Some(base * factor),
+            });
+            prev_d = d;
+            prev_x = x;
+            prev_y = y;
+            prev_power = base;
+        }
+        let end_factor = ramp_factor(seg_end, total, ramp);
+        let base_end =
+            prev_power + (power1 - prev_power) * ((seg_end - prev_d) / seg_len.max(1e-9));
+        let _ = (prev_x, prev_y);
+        out.push(Move {
+            kind: MoveKind::Cut,
+            x: p1.x,
+            y: p1.y,
+            power: Some(base_end * end_factor),
+        });
+        travelled = seg_end;
+    }
+    // normalize first point power too
+    if let Some(first) = out.first_mut() {
+        let base = first.power.unwrap_or(run[0].power.unwrap_or(default_power));
+        first.power = Some(base * ramp_factor(0.0, total, ramp));
+    }
+    out
+}
+
+fn ramp_factor(distance: f64, total: f64, ramp: f64) -> f64 {
+    if ramp <= 1e-9 {
+        return 1.0;
+    }
+    if distance < ramp {
+        (distance / ramp).clamp(0.0, 1.0)
+    } else if distance > total - ramp {
+        ((total - distance) / ramp).clamp(0.0, 1.0)
+    } else {
+        1.0
+    }
+}
+
 fn arc_run(
     moves: &[Move],
     start_index: usize,
@@ -436,6 +554,55 @@ mod tests {
         assert_eq!(text.matches("G1 X").count(), 7, "{text}");
         assert_eq!(text.matches("G1 X2 Y0").count(), 1, "{text}");
         assert!(text.contains("G1 X2 Y0 F1000 S500"), "{text}");
+    }
+
+    #[test]
+    fn ramp_length_scales_power_up_and_down() {
+        let mut toolpath = Toolpath::new("Line", 1000.0, 1000.0, 1);
+        toolpath.ramp_length_mm = 2.0;
+        toolpath.push(MoveKind::Travel, 0.0, 0.0);
+        toolpath.push(MoveKind::Cut, 10.0, 0.0);
+        let text = GCodeWriter::new(GCodeOptions {
+            include_comments: false,
+            ..GCodeOptions::default()
+        })
+        .render(&[toolpath]);
+        // Ramp should insert intermediate points and vary S.
+        assert!(text.contains("S0"), "{text}");
+        assert!(text.contains("S1000"), "{text}");
+        // Should have ramp-up and ramp-down: more than a single cut move.
+        assert!(text.matches("G1 X").count() >= 3, "{text}");
+        let s_values: Vec<f64> = text
+            .lines()
+            .filter_map(|line| {
+                let pos = line.find(" S")?;
+                let rest = &line[pos + 2..];
+                let num: String = rest
+                    .chars()
+                    .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-')
+                    .collect();
+                num.parse().ok()
+            })
+            .collect();
+        // first cut power should be low/0 at start, reach full, end low.
+        let cut_s: Vec<f64> = s_values.into_iter().filter(|v| *v >= 0.0).collect();
+        assert!(cut_s.iter().any(|v| (*v - 1000.0).abs() < 1.0), "{text}");
+        assert!(cut_s.iter().any(|v| *v < 500.0), "{text}");
+    }
+
+    #[test]
+    fn ramp_length_zero_keeps_constant_power() {
+        let mut toolpath = Toolpath::new("Line", 1000.0, 800.0, 1);
+        toolpath.ramp_length_mm = 0.0;
+        toolpath.push(MoveKind::Travel, 0.0, 0.0);
+        toolpath.push(MoveKind::Cut, 10.0, 0.0);
+        let text = GCodeWriter::new(GCodeOptions {
+            include_comments: false,
+            ..GCodeOptions::default()
+        })
+        .render(&[toolpath]);
+        assert_eq!(text.matches("G1 X").count(), 1, "{text}");
+        assert!(text.contains("S800"), "{text}");
     }
 
     #[test]

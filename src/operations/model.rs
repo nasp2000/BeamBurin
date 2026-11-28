@@ -136,6 +136,11 @@ pub struct OperationParams {
     /// Extend every fill line by this distance at both ends.
     #[serde(default)]
     pub overscan_mm: f64,
+    /// Ramp laser power up at the start and down at the end of each cut line.
+    ///
+    /// Zero disables the ramp. The distance is in millimetres.
+    #[serde(default)]
+    pub ramp_length_mm: f64,
     /// Half of this is removed from contour cuts to compensate the kerf.
     #[serde(default)]
     pub kerf_mm: f64,
@@ -283,6 +288,11 @@ impl OperationParams {
             format!("{:.2} mm", target.overscan_mm),
         );
         push(
+            "Ramp length",
+            format!("{:.2} mm", self.ramp_length_mm),
+            format!("{:.2} mm", target.ramp_length_mm),
+        );
+        push(
             "Cross-hatch",
             yes_no(self.cross_hatch),
             yes_no(target.cross_hatch),
@@ -403,6 +413,7 @@ impl Default for OperationParams {
             constant_power: false,
             cross_hatch: false,
             overscan_mm: 0.0,
+            ramp_length_mm: 0.0,
             kerf_mm: 0.0,
             tabs: 0,
             tab_width_mm: default_tab_width(),
@@ -517,6 +528,9 @@ fn validate_params(params: &OperationParams) -> Result<(), String> {
     }
     if !params.overscan_mm.is_finite() || !(0.0..=50.0).contains(&params.overscan_mm) {
         return Err("overscan must be between 0 and 50 mm".to_string());
+    }
+    if !params.ramp_length_mm.is_finite() || params.ramp_length_mm < 0.0 {
+        return Err("ramp length must be zero or positive".to_string());
     }
     if !params.overcut.is_finite() || params.overcut < 0.0 {
         return Err("overcut must be zero or positive".to_string());

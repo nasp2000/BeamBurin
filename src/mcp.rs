@@ -3658,6 +3658,9 @@ fn apply_operation_params(
     if let Some(overscan) = values.get("overscan_mm").and_then(Value::as_f64) {
         params.overscan_mm = overscan;
     }
+    if let Some(ramp_length) = values.get("ramp_length_mm").and_then(Value::as_f64) {
+        params.ramp_length_mm = ramp_length;
+    }
     if let Some(kerf) = values.get("kerf_mm").and_then(Value::as_f64) {
         params.kerf_mm = kerf;
     }

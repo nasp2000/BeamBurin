@@ -126,6 +126,7 @@ struct Resolved {
     fill_margin_mm: f64,
     fill_offset_mm: f64,
     overscan_mm: f64,
+    ramp_length_mm: f64,
     kerf_mm: f64,
     tabs: u32,
     tab_width_mm: f64,
@@ -166,6 +167,7 @@ fn resolve_params(
         fill_alternate: params.fill_alternate,
         fill_margin_mm: params.fill_margin_mm.max(0.0),
         overscan_mm: params.overscan_mm.max(0.0),
+        ramp_length_mm: params.ramp_length_mm.max(0.0),
         kerf_mm: params.kerf_mm.max(0.0),
         tabs: params.tabs,
         tab_width_mm: params.tab_width_mm.max(0.0),
@@ -553,6 +555,7 @@ fn push_path_toolpaths(
             .with_constant_power(resolved.constant_power)
             .with_min_power(resolved.min_power);
         toolpath.operation_name.clone_from(&resolved.operation_name);
+        toolpath.ramp_length_mm = resolved.ramp_length_mm;
         toolpaths.push(toolpath);
     }
     Ok(())
@@ -1544,6 +1547,7 @@ fn push_fill_toolpath(
             .with_constant_power(resolved.constant_power)
             .with_min_power(resolved.min_power);
         toolpath.operation_name.clone_from(&resolved.operation_name);
+        toolpath.ramp_length_mm = resolved.ramp_length_mm;
         toolpaths.push(toolpath);
     }
     Ok(())
