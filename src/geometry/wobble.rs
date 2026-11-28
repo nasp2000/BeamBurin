@@ -91,6 +91,7 @@ fn path_bounds(path: &Path) -> Option<(Point2, Point2)> {
 }
 
 /// Smooth deterministic 2D value noise in approximately [-1, 1].
+#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
 fn noise2(x: f64, y: f64, seed: u64, channel: u64) -> f64 {
     let x0 = x.floor() as i64;
     let y0 = y.floor() as i64;
@@ -115,6 +116,7 @@ fn lerp(a: f64, b: f64, t: f64) -> f64 {
     a + (b - a) * t
 }
 
+#[allow(clippy::cast_sign_loss, clippy::cast_precision_loss)]
 fn hash_to_unit(x: i64, y: i64, seed: u64, channel: u64) -> f64 {
     let mut n = seed ^ channel.wrapping_mul(0x9E37_79B9_7F4A_7C15);
     n ^= (x as u64).wrapping_mul(0x517C_C1B7_2722_0A95);
