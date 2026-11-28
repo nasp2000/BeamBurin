@@ -135,6 +135,7 @@ impl BeamBurinApp {
             trace_target: None,
             trace_options: crate::trace::TraceOptions::default(),
             trace_delete_source: false,
+            trace_batch_open: false,
             text_editor_open: false,
             text_editor_object: None,
             text_editor_draft: crate::objects::TextObject::default(),

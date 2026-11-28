@@ -16,6 +16,23 @@ pub struct TraceReport {
     pub holes: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BatchTraceFileReport {
+    pub path: std::path::PathBuf,
+    pub objects: usize,
+    pub contours: usize,
+    pub holes: usize,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BatchTraceReport {
+    pub files: Vec<BatchTraceFileReport>,
+    pub traced_files: usize,
+    pub failed_files: usize,
+    pub objects: usize,
+}
+
 impl EditorState {
     #[allow(clippy::too_many_lines)]
     pub fn trace_image(
@@ -122,6 +139,131 @@ impl EditorState {
             self.document.remove_object(id);
         }
         self.selection.clear();
+        let count = outcome.objects.len();
+        for object in outcome.objects {
+            self.selection.add(object.id.clone());
+            self.document.add_object(object);
+        }
+        Ok(TraceReport {
+            objects: count,
+            contours: outcome.contours,
+            holes: outcome.holes,
+        })
+    }
+
+    /// Trace several image files with the same options.
+    ///
+    /// Each file is traced independently into the active layer; failures are
+    /// reported per file and do not stop the remaining files.
+    pub fn trace_images(
+        &mut self,
+        paths: &[std::path::PathBuf],
+        options: &TraceOptions,
+    ) -> Result<BatchTraceReport, String> {
+        if paths.is_empty() {
+            return Err("Select at least one image to trace".to_string());
+        }
+        options.validate()?;
+        self.record_action("Trace images");
+        let mut report = BatchTraceReport::default();
+        for path in paths {
+            match self.trace_image_path_internal(path, options) {
+                Ok(file_report) => {
+                    report.traced_files += 1;
+                    report.objects += file_report.objects;
+                    report.files.push(BatchTraceFileReport {
+                        path: path.clone(),
+                        objects: file_report.objects,
+                        contours: file_report.contours,
+                        holes: file_report.holes,
+                        error: None,
+                    });
+                }
+                Err(error) => {
+                    report.failed_files += 1;
+                    report.files.push(BatchTraceFileReport {
+                        path: path.clone(),
+                        objects: 0,
+                        contours: 0,
+                        holes: 0,
+                        error: Some(error),
+                    });
+                }
+            }
+        }
+        if report.traced_files == 0 {
+            self.undo();
+            let detail = report
+                .files
+                .iter()
+                .filter_map(|file| {
+                    file.error
+                        .as_ref()
+                        .map(|error| format!("{}: {error}", file.path.display()))
+                })
+                .collect::<Vec<_>>()
+                .join("; ");
+            return Err(if detail.is_empty() {
+                "No images could be traced".to_string()
+            } else {
+                format!("No images could be traced: {detail}")
+            });
+        }
+        Ok(report)
+    }
+
+    fn trace_image_path_internal(
+        &mut self,
+        path: &Path,
+        options: &TraceOptions,
+    ) -> Result<TraceReport, String> {
+        let document =
+            crate::import::raster::import_raster_with_limit(path, crate::raster::MAX_PIXELS)
+                .map_err(|error| format!("Cannot read '{}': {error}", path.display()))?;
+        let object = document
+            .objects
+            .first()
+            .ok_or_else(|| "The file is not an image".to_string())?;
+        let Shape::Image(image) = &object.shape else {
+            return Err("The file is not an image".to_string());
+        };
+        let mut prepared = image.clone();
+        prepared.mask_alpha = options.transparency;
+        let bitmap = match options.threshold {
+            crate::trace::ThresholdSource::Custom { low, high, invert } => {
+                crate::raster::process_object_band(
+                    path,
+                    &prepared,
+                    TRACE_MAX_SIDE,
+                    low,
+                    high,
+                    invert,
+                )
+            }
+            crate::trace::ThresholdSource::ImageSettings => {
+                crate::raster::process_object_preview(path, &prepared, TRACE_MAX_SIDE)
+            }
+        }
+        .map_err(|error| format!("Cannot read '{}': {error}", path.display()))?;
+        let stem = path
+            .file_stem()
+            .and_then(|value| value.to_str())
+            .unwrap_or("image")
+            .to_string();
+        let placement = TracePlacement {
+            layer_id: self.active_layer_id.clone(),
+            operation_id: None,
+            origin: Point2::origin(),
+            stem,
+            group_id: uuid::Uuid::new_v4().to_string(),
+        };
+        let outcome = trace_bitmap(
+            &bitmap,
+            image.width_mm(),
+            image.height_mm(),
+            &placement,
+            options,
+        )?;
         let count = outcome.objects.len();
         for object in outcome.objects {
             self.selection.add(object.id.clone());
@@ -293,5 +435,32 @@ mod tests {
         assert!(editor.undo().is_some());
         assert_eq!(editor.document.objects.len(), 1);
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn batch_trace_reports_per_file_and_keeps_successes() {
+        let a = write_square("bw_trace_batch_a.png");
+        let b = write_square("bw_trace_batch_b.png");
+        let missing = std::env::temp_dir().join("bw_trace_batch_missing.png");
+        let _ = std::fs::remove_file(&missing);
+        let mut editor = EditorState::new(crate::document::Document::new("T", 100.0, 100.0));
+        let report = editor
+            .trace_images(
+                &[a.clone(), missing.clone(), b.clone()],
+                &crate::trace::TraceOptions::default(),
+            )
+            .unwrap();
+        assert_eq!(report.files.len(), 3);
+        assert_eq!(report.traced_files, 2);
+        assert_eq!(report.failed_files, 1);
+        assert!(report.objects >= 2);
+        assert!(report.files[0].error.is_none());
+        assert!(report.files[1].error.is_some());
+        assert!(report.files[2].error.is_none());
+        assert!(editor.document.objects.len() >= 2);
+        assert!(editor.undo().is_some());
+        assert_eq!(editor.document.objects.len(), 0);
+        let _ = std::fs::remove_file(a);
+        let _ = std::fs::remove_file(b);
     }
 }

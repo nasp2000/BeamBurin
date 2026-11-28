@@ -1,6 +1,7 @@
 #![allow(clippy::wildcard_imports)]
 
 use super::*;
+use crate::ui::FileDialog;
 
 impl BeamBurinApp {
     /// Open the trace options for one image, or for the selected image.
@@ -226,5 +227,101 @@ impl BeamBurinApp {
             }
         }
         self.trace_open = open && self.trace_open;
+    }
+
+    pub(super) fn open_trace_batch(&mut self) {
+        self.trace_batch_open = true;
+    }
+
+    pub(super) fn trace_batch_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.trace_batch_open;
+        let mut pick = false;
+        let mut cancel = false;
+        let mut options = self.trace_options;
+        egui::Window::new("Trace images")
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(ctx.content_rect().center())
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+                    cancel = true;
+                }
+                ui.label("Trace several image files with the same settings. Each file becomes its own vector object; failures are reported per file.");
+                let mut outline_mode = options.mode == crate::trace::TraceMode::Outline;
+                ui.horizontal(|ui| {
+                    ui.label("Mode");
+                    ui.selectable_value(&mut outline_mode, true, "Outline");
+                    ui.selectable_value(&mut outline_mode, false, "Centerline");
+                });
+                options.mode = if outline_mode {
+                    crate::trace::TraceMode::Outline
+                } else {
+                    crate::trace::TraceMode::Centerline
+                };
+                let tolerance_label = ui.label("Curve tolerance (mm)");
+                ui.add(
+                    egui::DragValue::new(&mut options.tolerance_mm)
+                        .speed(0.01)
+                        .range(0.02..=2.0)
+                        .fixed_decimals(2)
+                        .suffix(" mm"),
+                )
+                .labelled_by(tolerance_label.id);
+                ui.checkbox(&mut options.smooth, "Smooth shapes");
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(options.validate().is_ok(), egui::Button::new("Choose files...")).clicked() {
+                        pick = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        cancel = true;
+                    }
+                });
+                if let Err(error) = options.validate() {
+                    ui.colored_label(egui::Color32::from_rgb(200, 60, 60), error);
+                }
+            });
+        self.trace_options = options;
+        if cancel {
+            self.trace_batch_open = false;
+            return;
+        }
+        if pick {
+            self.trace_batch_open = true;
+            let mut dialog =
+                FileDialog::new(FileMode::ImportImage, None, "image.png").with_multi_select(true);
+            dialog.show_all_files = false;
+            self.dialog = Some(dialog);
+        }
+        self.trace_batch_open = open && self.trace_batch_open;
+    }
+
+    pub(super) fn run_trace_batch(&mut self, paths: &[std::path::PathBuf]) {
+        match self.editor.trace_images(paths, &self.trace_options) {
+            Ok(report) => {
+                self.status = format!(
+                    "Traced {} file(s), {} failed, {} object(s)",
+                    report.traced_files, report.failed_files, report.objects
+                );
+                if report.failed_files > 0 {
+                    let details: Vec<String> = report
+                        .files
+                        .iter()
+                        .filter_map(|f| {
+                            f.error
+                                .as_ref()
+                                .map(|e| format!("{}: {e}", f.path.display()))
+                        })
+                        .collect();
+                    self.toast(format!("Trace batch issues: {}", details.join("; ")));
+                }
+                self.trace_batch_open = false;
+            }
+            Err(error) => {
+                self.status = error;
+                self.trace_batch_open = false;
+            }
+        }
     }
 }

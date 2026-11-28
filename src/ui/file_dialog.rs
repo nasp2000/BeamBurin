@@ -247,7 +247,7 @@ pub struct FileDialog {
     pub file_name: String,
     pub error: Option<String>,
     /// List every file, not only the formats the mode accepts.
-    show_all_files: bool,
+    pub show_all_files: bool,
     /// Editable copy of the current folder, so a path can be typed.
     path_text: String,
     /// Folder history for the Back/Forward buttons.
@@ -255,15 +255,24 @@ pub struct FileDialog {
     forward: Vec<PathBuf>,
     /// Row highlighted in the listing, so a second click opens it.
     selected: Option<PathBuf>,
+    /// Selected files for multi-file modes.
+    selected_many: Vec<PathBuf>,
+    multi_select: bool,
 }
 
 pub enum DialogResult {
     Pending,
     Cancelled,
     Accepted(PathBuf),
+    AcceptedMany(Vec<PathBuf>),
 }
 
 impl FileDialog {
+    pub fn with_multi_select(mut self, multi_select: bool) -> Self {
+        self.multi_select = multi_select;
+        self
+    }
+
     pub fn new(mode: FileMode, start: Option<&Path>, suggested_name: &str) -> Self {
         let (directory, file_name) = match start {
             Some(path) if path.is_dir() => (path.to_path_buf(), suggested_name.to_string()),
@@ -293,6 +302,8 @@ impl FileDialog {
             back: Vec::new(),
             forward: Vec::new(),
             selected: None,
+            selected_many: Vec::new(),
+            multi_select: false,
         }
     }
 
@@ -460,9 +471,16 @@ impl FileDialog {
                     cancel = true;
                 }
                 if accept {
-                    match self.resolve() {
-                        Ok(path) => result = DialogResult::Accepted(path),
-                        Err(error) => self.error = Some(error),
+                    if self.multi_select {
+                        match self.resolve_many() {
+                            Ok(paths) => result = DialogResult::AcceptedMany(paths),
+                            Err(error) => self.error = Some(error),
+                        }
+                    } else {
+                        match self.resolve() {
+                            Ok(path) => result = DialogResult::Accepted(path),
+                            Err(error) => self.error = Some(error),
+                        }
                     }
                 }
                 if cancel {
@@ -625,7 +643,11 @@ impl FileDialog {
                         .unwrap_or("(unnamed)");
                     ui.horizontal(|ui| {
                         ui.add(icons::image_at(ui.ctx(), file_icon(&file), 14.0));
-                        let selected = self.selected.as_deref() == Some(file.as_path());
+                        let selected = if self.multi_select {
+                            self.selected_many.iter().any(|p| p == &file)
+                        } else {
+                            self.selected.as_deref() == Some(file.as_path())
+                        };
                         let response = ui
                             .add(
                                 egui::Button::new(name)
@@ -633,10 +655,23 @@ impl FileDialog {
                                     .selected(selected)
                                     .sense(egui::Sense::CLICK),
                             )
-                            .on_hover_text("Double-click to choose this file");
+                            .on_hover_text(if self.multi_select {
+                                "Click to select, double-click to choose"
+                            } else {
+                                "Double-click to choose this file"
+                            });
                         row_rects.push(response.rect);
                         if response.clicked() {
                             self.selected = Some(file.clone());
+                            if self.multi_select {
+                                if let Some(pos) =
+                                    self.selected_many.iter().position(|p| p == &file)
+                                {
+                                    self.selected_many.remove(pos);
+                                } else {
+                                    self.selected_many.push(file.clone());
+                                }
+                            }
                             self.file_name = name.to_string();
                             self.error = None;
                             ui.memory_mut(|memory| memory.request_focus(list_id));
@@ -645,7 +680,14 @@ impl FileDialog {
                             self.selected = Some(file.clone());
                             self.file_name = name.to_string();
                             self.error = None;
-                            action = ListingAction::Accept(file.clone());
+                            if self.multi_select {
+                                if !self.selected_many.iter().any(|p| p == &file) {
+                                    self.selected_many.push(file.clone());
+                                }
+                                action = ListingAction::Accept(file.clone());
+                            } else {
+                                action = ListingAction::Accept(file.clone());
+                            }
                         }
                     });
                     let kind = file
@@ -782,6 +824,31 @@ impl FileDialog {
             }
         }
         Ok(path)
+    }
+
+    fn resolve_many(&self) -> Result<Vec<PathBuf>, String> {
+        let mut paths = self.selected_many.clone();
+        if paths.is_empty() {
+            let name = self.file_name.trim();
+            if !name.is_empty() {
+                let path = self.directory.join(name);
+                if path.is_file() && self.mode.accepts(&path) {
+                    paths.push(path);
+                }
+            }
+        }
+        if paths.is_empty() {
+            return Err("Select at least one file".to_string());
+        }
+        for path in &paths {
+            if !path.is_file() {
+                return Err(format!("File not found: {}", path.display()));
+            }
+            if !self.mode.accepts(path) {
+                return Err(format!("Unsupported file: {}", path.display()));
+            }
+        }
+        Ok(paths)
     }
 }
 

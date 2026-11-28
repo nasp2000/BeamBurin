@@ -49,6 +49,9 @@ impl BeamBurinApp {
         if self.trace_open {
             self.trace_window(ctx);
         }
+        if self.trace_batch_open {
+            self.trace_batch_window(ctx);
+        }
         if self.image_test_open {
             self.image_test_window(ctx);
         }
@@ -107,6 +110,11 @@ impl BeamBurinApp {
                     } else {
                         self.handle_file(mode, &path);
                     }
+                }
+                DialogResult::AcceptedMany(paths) => {
+                    let mode = dialog.mode;
+                    self.dialog = None;
+                    self.handle_files(mode, &paths);
                 }
             }
         }

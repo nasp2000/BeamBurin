@@ -1295,59 +1295,51 @@ impl McpServer {
                 }))
             }
             "trace_image" => {
-                let mode = match string(arguments, "mode").as_deref().unwrap_or("outline") {
-                    "centerline" => crate::trace::TraceMode::Centerline,
-                    _ => crate::trace::TraceMode::Outline,
-                };
-                let low = arguments
-                    .get("threshold_low")
-                    .and_then(Value::as_u64)
-                    .or_else(|| arguments.get("threshold").and_then(Value::as_u64));
-                let threshold = if let Some(value) = low {
-                    crate::trace::ThresholdSource::Custom {
-                        low: u8::try_from(value).unwrap_or(128),
-                        high: u8::try_from(
-                            arguments
-                                .get("threshold_high")
-                                .and_then(Value::as_u64)
-                                .unwrap_or(255),
-                        )
-                        .unwrap_or(255),
-                        invert: arguments
-                            .get("invert")
-                            .and_then(Value::as_bool)
-                            .unwrap_or(false),
-                    }
-                } else {
-                    crate::trace::ThresholdSource::ImageSettings
-                };
-                let options = crate::trace::TraceOptions {
-                    mode,
-                    threshold,
-                    transparency: arguments
-                        .get("transparency")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false),
-                    tolerance_mm: number(arguments, "tolerance").unwrap_or(0.2),
-                    corner_degrees: number(arguments, "corner_degrees").unwrap_or(40.0),
-                    min_area_mm2: number(arguments, "min_area").unwrap_or(0.0),
-                    min_hole_mm2: number(arguments, "min_hole").unwrap_or(0.0),
-                    smooth: arguments
-                        .get("smooth")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(true),
-                };
+                let options = trace_options(arguments)?;
                 let id = string(arguments, "id");
                 let path = string(arguments, "path").map(std::path::PathBuf::from);
-                if id.is_none() == path.is_none() {
-                    return Err(BeamError::InvalidInput(
-                        "trace_image needs exactly one of id or path".to_string(),
-                    ));
-                }
+                let paths = string_list(arguments, "paths")
+                    .ok()
+                    .map(|items| {
+                        items
+                            .into_iter()
+                            .map(std::path::PathBuf::from)
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
                 let delete = arguments
                     .get("delete_source")
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
+                if !paths.is_empty() {
+                    if id.is_some() || path.is_some() || delete {
+                        return Err(BeamError::InvalidInput(
+                            "trace_image with paths cannot use id, path or delete_source"
+                                .to_string(),
+                        ));
+                    }
+                    let report = self
+                        .editor
+                        .trace_images(&paths, &options)
+                        .map_err(BeamError::InvalidInput)?;
+                    return Ok(json!({
+                        "files": report.files.iter().map(|file| json!({
+                            "path": file.path,
+                            "objects": file.objects,
+                            "contours": file.contours,
+                            "holes": file.holes,
+                            "error": file.error,
+                        })).collect::<Vec<_>>(),
+                        "traced_files": report.traced_files,
+                        "failed_files": report.failed_files,
+                        "objects": report.objects,
+                    }));
+                }
+                if id.is_none() == path.is_none() {
+                    return Err(BeamError::InvalidInput(
+                        "trace_image needs exactly one of id, path, or paths".to_string(),
+                    ));
+                }
                 if delete && id.is_none() {
                     return Err(BeamError::InvalidInput(
                         "delete_source needs an image id".to_string(),
@@ -2660,10 +2652,11 @@ fn tool_definitions() -> Vec<Value> {
         ),
         tool_with(
             "trace_image",
-            "Trace one image from the document or a file into outlines or centrelines.",
+            "Trace image(s) into outlines or centrelines. Provide id, path, or paths for batch tracing with the same settings.",
             json!({"type": "object", "properties": {
                 "id": {"type": "string"},
                 "path": {"type": "string"},
+                "paths": {"type": "array", "items": {"type": "string"}},
                 "mode": {"type": "string", "enum": ["outline", "centerline"]},
                 "threshold": {"type": "integer"},
                 "threshold_low": {"type": "integer"},
@@ -3275,6 +3268,51 @@ fn string_list(arguments: &Value, key: &str) -> Result<Vec<String>> {
                 .ok_or_else(|| BeamError::InvalidInput(format!("{key} must be strings")))
         })
         .collect()
+}
+
+fn trace_options(arguments: &Value) -> Result<crate::trace::TraceOptions> {
+    let mode = match string(arguments, "mode").as_deref().unwrap_or("outline") {
+        "centerline" => crate::trace::TraceMode::Centerline,
+        _ => crate::trace::TraceMode::Outline,
+    };
+    let low = arguments
+        .get("threshold_low")
+        .and_then(Value::as_u64)
+        .or_else(|| arguments.get("threshold").and_then(Value::as_u64));
+    let threshold = if let Some(value) = low {
+        crate::trace::ThresholdSource::Custom {
+            low: u8::try_from(value).unwrap_or(128),
+            high: u8::try_from(
+                arguments
+                    .get("threshold_high")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(255),
+            )
+            .unwrap_or(255),
+            invert: arguments
+                .get("invert")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        }
+    } else {
+        crate::trace::ThresholdSource::ImageSettings
+    };
+    Ok(crate::trace::TraceOptions {
+        mode,
+        threshold,
+        transparency: arguments
+            .get("transparency")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        tolerance_mm: number(arguments, "tolerance").unwrap_or(0.2),
+        corner_degrees: number(arguments, "corner_degrees").unwrap_or(40.0),
+        min_area_mm2: number(arguments, "min_area").unwrap_or(0.0),
+        min_hole_mm2: number(arguments, "min_hole").unwrap_or(0.0),
+        smooth: arguments
+            .get("smooth")
+            .and_then(Value::as_bool)
+            .unwrap_or(true),
+    })
 }
 
 fn array_layout(arguments: &Value) -> Result<crate::document::ArrayLayout> {

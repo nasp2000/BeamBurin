@@ -58,6 +58,16 @@ impl BeamBurinApp {
         self.dialog = Some(FileDialog::new(mode, start.as_deref(), &suggested));
     }
 
+    pub(super) fn handle_files(&mut self, mode: FileMode, paths: &[std::path::PathBuf]) {
+        if matches!(mode, FileMode::ImportImage) && self.trace_batch_open {
+            self.run_trace_batch(paths);
+            return;
+        }
+        for path in paths {
+            self.handle_file(mode, path);
+        }
+    }
+
     pub(super) fn handle_file(&mut self, mode: FileMode, path: &Path) {
         if self.recover_next && matches!(mode, FileMode::OpenProject) {
             self.recover_next = false;

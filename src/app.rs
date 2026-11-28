@@ -463,6 +463,7 @@ pub struct BeamBurinApp {
     trace_target: Option<String>,
     trace_options: crate::trace::TraceOptions,
     trace_delete_source: bool,
+    trace_batch_open: bool,
     text_editor_open: bool,
     text_editor_object: Option<String>,
     text_editor_draft: crate::objects::TextObject,

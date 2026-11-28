@@ -709,6 +709,14 @@ impl BeamBurinApp {
                         ui.close();
                     }
                     if ui
+                        .button("Trace images...")
+                        .on_hover_text("Trace several image files with the same settings")
+                        .clicked()
+                    {
+                        self.open_trace_batch();
+                        ui.close();
+                    }
+                    if ui
                         .add_enabled(image_id.is_some(), egui::Button::new("Remove Crop from Image"))
                         .clicked()
                     {
