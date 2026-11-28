@@ -58,7 +58,7 @@ impl ArtItem {
         }
         let mut ids = std::collections::HashSet::new();
         for object in &self.objects {
-            object.validate().map_err(|error| {
+            validate_art_object(object).map_err(|error| {
                 BeamError::InvalidInput(format!("art item '{}': {error}", self.name))
             })?;
             if !ids.insert(object.id.as_str()) {
@@ -195,6 +195,45 @@ impl ArtLibrary {
         item.name = name.to_string();
         Ok(())
     }
+}
+
+fn validate_art_object(object: &Object) -> std::result::Result<(), String> {
+    if object.id.trim().is_empty() {
+        return Err("object id must not be empty".to_string());
+    }
+    if !object.transform.is_finite() {
+        return Err(format!("object {} has a non-finite transform", object.id));
+    }
+    object
+        .shape
+        .validate()
+        .map_err(|e| format!("object {}: {e}", object.id))?;
+    object
+        .style
+        .validate()
+        .map_err(|e| format!("object {}: {e}", object.id))?;
+    if let Some(color) = &object.color {
+        if crate::color::normalize_hex_color(color).is_none() {
+            return Err(format!(
+                "object {} has an invalid colour: {color}",
+                object.id
+            ));
+        }
+    }
+    if let Some(operation_id) = &object.operation_id {
+        if operation_id.trim().is_empty() {
+            return Err(format!("object {} has an empty operation id", object.id));
+        }
+    }
+    if let Some(hole_of) = &object.hole_of {
+        if hole_of.trim().is_empty() {
+            return Err(format!("object {} has an empty hole reference", object.id));
+        }
+        if *hole_of == object.id {
+            return Err(format!("object {} cannot be a hole of itself", object.id));
+        }
+    }
+    Ok(())
 }
 
 /// Default location of the art library.
