@@ -268,6 +268,9 @@ impl BeamBurinApp {
         if self.profiles_open {
             self.profiles_window(ctx);
         }
+        if self.art_library_open {
+            self.art_library_window(ctx);
+        }
         if self.preferences_open {
             self.preferences_window(ctx);
         }

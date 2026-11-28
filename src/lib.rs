@@ -8,6 +8,7 @@
 
 pub mod about;
 pub mod app;
+pub mod art_library;
 pub mod assistant;
 pub mod barcode;
 pub mod bridge;

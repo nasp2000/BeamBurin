@@ -103,6 +103,13 @@ impl BeamBurinApp {
             profiles_path: crate::profiles::default_path(),
             profiles_open: false,
             profile_search: String::new(),
+            art_library: crate::art_library::load_or_default(&crate::art_library::default_path())
+                .unwrap_or_else(|_| crate::art_library::ArtLibrary::empty()),
+            art_library_path: crate::art_library::default_path(),
+            art_library_open: false,
+            art_library_selected: None,
+            art_library_name: String::new(),
+            art_library_message: String::new(),
             selected_material: None,
             selected_operation: None,
             profile_message: String::new(),

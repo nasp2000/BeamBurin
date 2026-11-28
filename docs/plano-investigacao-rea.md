@@ -68,7 +68,7 @@ que já se sabe que faltam e servem para dimensionar os lotes.
 
 | ID | Área | O que a referência tem | Estado no BeamBurin | Onde investigar |
 |---|---|---|---|---|
-| G-05 | Biblioteca | **Biblioteca de artes**: formas reutilizáveis, formato próprio, arrastar entre bibliotecas | Ausente: não há módulo de biblioteca de formas (só perfis/materiais) | REA (formato e fluxo) + craft-anything `formats` |
+| G-05 | Biblioteca | **Biblioteca de artes**: formas reutilizáveis, formato próprio, arrastar entre bibliotecas | **Implementado**: biblioteca própria (`art_library.json`), adicionar seleção, arrastar/colocar no projeto, renomear e apagar; ficheiro inválido não corrompe; round-trip testado | REA (formato e fluxo) + craft-anything `formats` |
 | G-06 | Duplicação | **Copiar ao longo de um caminho** | Ausente; só arrays em linha e círculo (`arrays.rs`) | REA (parâmetros: nº, orientação, «selecionar resultado») |
 | G-07 | Imagem | **Trace de vários ficheiros** com as mesmas definições | Ausente; trace é por imagem (`dialogs_trace.rs`) | REA (lista de opções) + runtime |
 | G-08 | Texto | **Wobble** (aspeto desenhado à mão) | Ausente: `wobble` = 0 | REA (parâmetros) |
@@ -406,7 +406,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 
 | ID | Item | Estado | Critério de aceitação |
 |---|---|---|---|
-| G-05 | Biblioteca de artes | ausente (a biblioteca atual é de perfis) | Ficheiro próprio de formas; adicionar seleção, arrastar para o projeto, renomear e apagar; ficheiro inválido não corrompe; round-trip testado |
+| G-05 | Biblioteca de artes | **implementado** | Ficheiro próprio de formas (`art_library.json`, versão/validação atómica); adicionar seleção, arrastar/colocar no projeto, renomear e apagar; ficheiro inválido não corrompe; round-trip testado |
 | G-06 | Copiar ao longo de um caminho | ausente | N cópias ao longo de caminho aberto ou fechado, com orientação tangente opcional e deslocamento; teste de contagem e posições |
 | G-07 | Trace de vários ficheiros | ausente | Mesmas opções em vários ficheiros, um objeto por imagem, falhas por ficheiro; teste com três fixtures |
 | G-08 | *Wobble* | ausente | Desvio determinístico (mesma semente, mesmo resultado) com comprimento de onda e amplitude; teste de reprodutibilidade |

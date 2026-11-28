@@ -751,6 +751,10 @@ impl BeamBurinApp {
                     self.regmarks_open = true;
                     ui.close();
                 }
+                if icons::button(ui, Icon::Image, "Art library...").clicked() {
+                    self.art_library_open = true;
+                    ui.close();
+                }
                 if icons::button(ui, Icon::GridArray, "Material test...").clicked() {
                     self.material_test_open = true;
                     ui.close();

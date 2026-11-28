@@ -87,6 +87,16 @@ impl BeamBurinApp {
                 let pointer_in_canvas =
                     pointer.is_some_and(|pos| rect.contains(pos) && !pointer_over_window);
                 if pointer_in_canvas {
+                    if let Some(art_id) = ctx.input(|i| i.pointer.hover_pos()).and_then(|pos| {
+                        if !rect.contains(pos) {
+                            return None;
+                        }
+                        egui::DragAndDrop::payload::<String>(&ctx)
+                            .filter(|_| !ctx.input(|i| i.pointer.any_down()))
+                    }) {
+                        // drop handled on release below
+                        let _ = art_id;
+                    }
                     let scroll = ctx.input(|input| input.smooth_scroll_delta.y);
                     if scroll.abs() > 0.0 {
                         if let Some(pos) = pointer {
@@ -102,6 +112,14 @@ impl BeamBurinApp {
                                 );
                             }
                         }
+                    }
+                }
+                if pointer_in_canvas && primary_released {
+                    if let Some(art_id) = egui::DragAndDrop::take_payload::<String>(&ctx) {
+                        let point = pointer
+                            .map(|pos| self.doc_point(rect, pos))
+                            .unwrap_or(Point2::new(20.0, 20.0));
+                        self.art_library_place_id_at(&art_id, point);
                     }
                 }
 

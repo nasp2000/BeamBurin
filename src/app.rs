@@ -27,6 +27,7 @@ use crate::ui::icons::{self, Icon};
 mod canvas;
 mod chrome;
 mod dialogs;
+mod dialogs_art_library;
 mod dialogs_assets;
 mod dialogs_file;
 mod dialogs_help;
@@ -432,6 +433,12 @@ pub struct BeamBurinApp {
     profiles_path: PathBuf,
     profiles_open: bool,
     profile_search: String,
+    art_library: crate::art_library::ArtLibrary,
+    art_library_path: PathBuf,
+    art_library_open: bool,
+    art_library_selected: Option<String>,
+    art_library_name: String,
+    art_library_message: String,
     selected_material: Option<String>,
     selected_operation: Option<String>,
     profile_message: String,
@@ -1962,6 +1969,8 @@ impl BeamBurinApp {
             || self.position_open
             || self.barcode_open
             || self.cuts_open
+            || self.profiles_open
+            || self.art_library_open
     }
 
     pub fn show(&mut self, ui: &mut Ui) {
