@@ -302,20 +302,17 @@ fn path_sample_at(path: &crate::geometry::Path, mut distance: f64) -> Option<(Po
             } else {
                 (remaining / len).clamp(0.0, 1.0)
             };
-            return match sample {
-                Some(c) => {
-                    let p = c.eval(t);
-                    let tan = c.tangent(t);
-                    Some((p, tan.y.atan2(tan.x)))
-                }
-                None => {
-                    let (from, to) = match seg {
-                        crate::geometry::PathSegment::Line { from, to } => (from, to),
-                        crate::geometry::PathSegment::Cubic(_) => unreachable!(),
-                    };
-                    let p = Point2::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
-                    Some((p, (to.y - from.y).atan2(to.x - from.x)))
-                }
+            return if let Some(c) = sample {
+                let p = c.eval(t);
+                let tan = c.tangent(t);
+                Some((p, tan.y.atan2(tan.x)))
+            } else {
+                let (from, to) = match seg {
+                    crate::geometry::PathSegment::Line { from, to } => (from, to),
+                    crate::geometry::PathSegment::Cubic(_) => unreachable!(),
+                };
+                let p = Point2::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+                Some((p, (to.y - from.y).atan2(to.x - from.x)))
             };
         }
         remaining -= len;
@@ -427,6 +424,41 @@ impl Document {
             .collect()
     }
 
+    fn path_cell_transform(
+        path: &crate::geometry::Path,
+        copies: usize,
+        start_offset_mm: f64,
+        spacing_mm: f64,
+        rotate_to_tangent: bool,
+        len: f64,
+        cell: usize,
+        bounds: (Point2, Point2),
+    ) -> Option<Transform2> {
+        let index = f64::from(u32::try_from(cell.saturating_sub(1)).unwrap_or(u32::MAX));
+        let distance = if spacing_mm > 0.0 {
+            start_offset_mm + index * spacing_mm
+        } else if copies == 0 {
+            start_offset_mm
+        } else if path.closed {
+            start_offset_mm + len * index / f64::from(u32::try_from(copies).unwrap_or(u32::MAX))
+        } else {
+            let denom =
+                f64::from(u32::try_from(copies.saturating_sub(1).max(1)).unwrap_or(u32::MAX));
+            start_offset_mm + len * index / denom
+        };
+        path_sample_at(path, distance).map(|(point, angle)| {
+            let anchor = Point2::new(
+                f64::midpoint(bounds.0.x, bounds.1.x),
+                f64::midpoint(bounds.0.y, bounds.1.y),
+            );
+            let mut t = Transform2::translate(point.x - anchor.x, point.y - anchor.y);
+            if rotate_to_tangent {
+                t = t.compose(&Transform2::rotate_around(angle, point.x, point.y));
+            }
+            t
+        })
+    }
+
     /// Remove copies, regenerate them from the specifications, and keep the
     /// old identifiers where the cell still exists.
     pub fn expand_arrays(&mut self) {
@@ -489,31 +521,16 @@ impl Document {
                     len,
                 )) = &path_info
                 {
-                    let copies = *copies;
-                    let distance = if *spacing_mm > 0.0 {
-                        *start_offset_mm + f64::from(cell.saturating_sub(1) as u32) * *spacing_mm
-                    } else if copies == 0 {
-                        *start_offset_mm
-                    } else if path.closed {
-                        *start_offset_mm
-                            + *len * f64::from(cell.saturating_sub(1) as u32)
-                                / f64::from(copies as u32)
-                    } else {
-                        *start_offset_mm
-                            + *len * f64::from(cell.saturating_sub(1) as u32)
-                                / f64::from(copies.saturating_sub(1).max(1) as u32)
-                    };
-                    path_sample_at(path, distance).map(|(point, angle)| {
-                        let anchor = Point2::new(
-                            f64::midpoint(bounds.0.x, bounds.1.x),
-                            f64::midpoint(bounds.0.y, bounds.1.y),
-                        );
-                        let mut t = Transform2::translate(point.x - anchor.x, point.y - anchor.y);
-                        if *rotate_to_tangent {
-                            t = t.compose(&Transform2::rotate_around(angle, point.x, point.y));
-                        }
-                        t
-                    })
+                    Self::path_cell_transform(
+                        path,
+                        *copies,
+                        *start_offset_mm,
+                        *spacing_mm,
+                        *rotate_to_tangent,
+                        *len,
+                        cell,
+                        bounds,
+                    )
                 } else {
                     array.layout.cell_transform(cell, bounds)
                 }) else {
