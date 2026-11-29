@@ -69,6 +69,7 @@ impl PresetKind {
                 "assisted_ordering",
                 "offset_to_origin",
                 "remove_overlaps",
+                "cuts_last",
             ],
             PresetKind::Image => &[
                 "name",
