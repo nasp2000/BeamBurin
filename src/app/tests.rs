@@ -383,6 +383,48 @@ fn the_row_menu_deletes_the_cut_entry() {
 }
 
 #[test]
+fn remove_duplicates_report_has_preview_and_undoable_action() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let mut app = ui_test_app();
+    app.editor
+        .add_rectangle(Point2::new(0.0, 0.0), Point2::new(10.0, 10.0))
+        .unwrap();
+    app.editor
+        .add_rectangle(Point2::new(0.0, 0.0), Point2::new(10.0, 10.0))
+        .unwrap();
+    app.editor
+        .add_rectangle(Point2::new(30.0, 0.0), Point2::new(40.0, 10.0))
+        .unwrap();
+    assert_eq!(app.editor.document.objects.len(), 3);
+
+    let mut harness = ui_harness(app);
+    harness.run();
+    harness.state_mut().report_duplicates();
+    harness.run();
+    assert_eq!(
+        harness.state().file_report.as_ref().unwrap().action,
+        "Duplicate geometry"
+    );
+    assert!(!harness.state().file_report.as_ref().unwrap().is_clean());
+    assert_eq!(harness.state().editor.document.objects.len(), 3);
+
+    harness.get_by_label("Remove duplicates").click_accesskit();
+    harness.run();
+    assert_eq!(harness.state().editor.document.objects.len(), 2);
+    assert!(
+        harness
+            .state()
+            .status
+            .contains("Removed 1 duplicate object(s)")
+    );
+
+    harness.state_mut().undo();
+    harness.run();
+    assert_eq!(harness.state().editor.document.objects.len(), 3);
+}
+
+#[test]
 fn canvas_context_menu_offers_work_area_commands() {
     let actions = canvas_context_actions();
     assert!(actions.contains(&ContextAction::Paste));

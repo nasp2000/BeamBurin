@@ -232,11 +232,30 @@ impl BeamBurinApp {
                             }
                         });
                 }
-                if ui
-                    .button("Close")
-                    .on_hover_text("Close this window")
-                    .clicked()
-                {
+                let mut remove_duplicates = false;
+                ui.horizontal(|ui| {
+                    if report.action == "Duplicate geometry" && !report.is_clean() {
+                        if ui
+                            .button("Remove duplicates")
+                            .on_hover_text(
+                                "Remove duplicate outlines, keeping the first copy of each group",
+                            )
+                            .clicked()
+                        {
+                            remove_duplicates = true;
+                        }
+                    }
+                    if ui
+                        .button("Close")
+                        .on_hover_text("Close this window")
+                        .clicked()
+                    {
+                        self.report_open = false;
+                    }
+                });
+                if remove_duplicates {
+                    let removed = self.editor.remove_duplicates();
+                    self.status = format!("Removed {removed} duplicate object(s)");
                     self.report_open = false;
                 }
             });
