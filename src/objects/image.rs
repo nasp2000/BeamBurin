@@ -323,6 +323,10 @@ pub struct ImageObject {
     /// Optional crop of the source image, applied before rotation.
     #[serde(default)]
     pub crop: Option<ImageCrop>,
+    /// Closed vector paths in image-local millimetres used as a non-rectangular crop.
+    /// Pixels outside these paths are excluded, like a path crop.
+    #[serde(default)]
+    pub crop_paths: Vec<crate::geometry::Path>,
     /// Palette colours treated as background, in `#rrggbb` form.
     #[serde(default)]
     pub mask_colours: Vec<String>,
@@ -449,6 +453,7 @@ impl ImageObject {
             dpi,
             settings: ImageSettings::default(),
             crop: None,
+            crop_paths: Vec::new(),
             mask_colours: Vec::new(),
             mask_tolerance: default_mask_tolerance(),
             mask_paths: Vec::new(),
@@ -491,6 +496,11 @@ impl ImageObject {
         for path in &self.mask_paths {
             if !path.is_closed() {
                 return Err("image mask paths must be closed".to_string());
+            }
+        }
+        for path in &self.crop_paths {
+            if !path.is_closed() {
+                return Err("image crop paths must be closed".to_string());
             }
         }
         Ok(())

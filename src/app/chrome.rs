@@ -699,6 +699,52 @@ impl BeamBurinApp {
                         ui.close();
                     }
                     if ui
+                        .add_enabled(
+                            image_id.is_some() && shapes.len() >= 2,
+                            egui::Button::new("Apply Crop Path to Image"),
+                        )
+                        .clicked()
+                    {
+                        if let Some(id) = &image_id {
+                            match self.editor.apply_image_crop_path(id, &shapes) {
+                                Ok(report) => {
+                                    self.status = format!(
+                                        "Applied crop path from {} shape(s)",
+                                        report.paths
+                                    );
+                                }
+                                Err(error) => self.status = error,
+                            }
+                        }
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(image_id.is_some(), egui::Button::new("Remove Crop Path from Image"))
+                        .clicked()
+                    {
+                        if let Some(id) = &image_id {
+                            match self.editor.remove_image_crop_path(id) {
+                                Ok(_) => self.status = "Removed the crop path".to_string(),
+                                Err(error) => self.status = error,
+                            }
+                        }
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(image_id.is_some(), egui::Button::new("Flatten Image Crop"))
+                        .clicked()
+                    {
+                        if let Some(id) = &image_id {
+                            match self.editor.flatten_image_crop(id) {
+                                Ok(path) => {
+                                    self.status = format!("Flattened crop to {}", path);
+                                }
+                                Err(error) => self.status = error,
+                            }
+                        }
+                        ui.close();
+                    }
+                    if ui
                         .add_enabled(image_id.is_some(), egui::Button::new("Trace image..."))
                         .on_hover_text(
                             "Convert the image into outlines or centreline paths with options",

@@ -225,16 +225,135 @@ impl EditorState {
         })
     }
 
-    /// Clear a crop, keeping the current local origin.
+    /// Apply closed shapes as a non-rectangular crop path on one image.
+    pub fn apply_image_crop_path(
+        &mut self,
+        image_id: &str,
+        shape_ids: &[String],
+    ) -> Result<MaskReport, String> {
+        let index = self.image_index(image_id)?;
+        let object = self.document.objects[index].clone();
+        let inverse = object
+            .transform
+            .invert()
+            .ok_or_else(|| "The image transform is not invertible".to_string())?;
+        let shapes = self.closed_shape_paths(shape_ids, image_id);
+        if shapes.is_empty() {
+            return Err("Select at least one closed shape".to_string());
+        }
+        let mut paths = Vec::new();
+        for (_, path) in &shapes {
+            let local = path.transform(&inverse);
+            if crate::geometry::boolean::polygon_area(
+                &local
+                    .flatten(0.2)
+                    .into_iter()
+                    .map(|point| (point.x, point.y))
+                    .collect::<Vec<_>>(),
+            )
+            .abs()
+                < 1e-9
+            {
+                return Err("Select at least one closed shape".to_string());
+            }
+            paths.push(local);
+        }
+        self.record_action("Crop image by path");
+        if let Shape::Image(image) = &mut self.document.objects[index].shape {
+            image.crop_paths = paths;
+        }
+        Ok(MaskReport {
+            paths: shapes.len(),
+            shapes_removed: 0,
+        })
+    }
+
+    /// Clear path crop, keeping rectangular crop unchanged.
+    pub fn remove_image_crop_path(&mut self, image_id: &str) -> Result<bool, String> {
+        let index = self.image_index(image_id)?;
+        let has = matches!(&self.document.objects[index].shape, Shape::Image(image) if !image.crop_paths.is_empty());
+        if !has {
+            return Err("The image has no crop path".to_string());
+        }
+        self.record_action("Remove crop path from image");
+        if let Shape::Image(image) = &mut self.document.objects[index].shape {
+            image.crop_paths.clear();
+        }
+        Ok(true)
+    }
+
+    /// Flatten the current crop (rectangular and/or path) into a new PNG file.
+    pub fn flatten_image_crop(&mut self, image_id: &str) -> Result<String, String> {
+        let index = self.image_index(image_id)?;
+        let object = self.document.objects[index].clone();
+        let Shape::Image(image) = &object.shape else {
+            return Err("Select exactly one image".to_string());
+        };
+        if image.crop.is_none() && image.crop_paths.is_empty() {
+            return Err("The image has no crop to flatten".to_string());
+        }
+        let path = std::path::PathBuf::from(&image.path);
+        let prepared = crate::raster::prepared_rgba(&path, image).map_err(|e| e.to_string())?;
+        let rgba = prepared.rgba;
+        let (w, h) = (rgba.width(), rgba.height());
+        let mut out = image::RgbaImage::new(w, h);
+        for y in 0..h {
+            for x in 0..w {
+                let idx = (y * w + x) as usize;
+                let excluded = prepared
+                    .crop_exclude
+                    .as_ref()
+                    .is_some_and(|e| e.get(idx).copied().unwrap_or(false));
+                let p = rgba.get_pixel(x, y);
+                out.put_pixel(
+                    x,
+                    y,
+                    if excluded {
+                        image::Rgba([0, 0, 0, 0])
+                    } else {
+                        *p
+                    },
+                );
+            }
+        }
+        let dir = std::env::temp_dir();
+        let name = format!(
+            "beamburin_crop_{}_{}.png",
+            image_id,
+            uuid::Uuid::new_v4().simple()
+        );
+        let out_path = dir.join(name);
+        out.save(&out_path)
+            .map_err(|e| format!("cannot write flattened image: {e}"))?;
+        self.record_action("Flatten image crop");
+        if let Some(object) = self.document.object_mut(image_id) {
+            if let Shape::Image(image) = &mut object.shape {
+                image.path = out_path.to_string_lossy().to_string();
+                image.width_px = w;
+                image.height_px = h;
+                image.crop = None;
+                image.crop_paths.clear();
+                image.settings.rotation_degrees = 0.0;
+                image.settings.flip_horizontal = false;
+                image.settings.flip_vertical = false;
+                image.settings.target_width_px = 0;
+                image.settings.target_height_px = 0;
+            }
+        }
+        Ok(out_path.to_string_lossy().to_string())
+    }
+
+    /// Clear all crop (rectangular and path), keeping the current local origin.
     pub fn remove_image_crop(&mut self, image_id: &str) -> Result<bool, String> {
         let index = self.image_index(image_id)?;
-        let has_crop = matches!(&self.document.objects[index].shape, Shape::Image(image) if image.crop.is_some());
+        let has_crop = matches!(&self.document.objects[index].shape, Shape::Image(image) if image.crop.is_some() || !image.crop_paths.is_empty());
         if !has_crop {
             return Err("The image has no crop".to_string());
         }
         self.record_action("Remove crop from image");
         if let Shape::Image(image) = &mut self.document.objects[index].shape {
             image.crop = None;
+            image.crop_paths.clear();
         }
         Ok(true)
     }
@@ -294,6 +413,22 @@ mod tests {
     use crate::document::{Document, Object};
     use crate::objects::{ImageCrop, ImageObject};
 
+    fn write_test_image(name: &str, width: u32, height: u32) -> std::path::PathBuf {
+        let mut img = image::RgbaImage::new(width, height);
+        for y in 0..height {
+            for x in 0..width {
+                // left half white, right half black, opaque
+                let c = if x < width / 2 { 255 } else { 0 };
+                img.put_pixel(x, y, image::Rgba([c, c, c, 255]));
+            }
+        }
+        let dir = std::env::temp_dir().join("beamburin_g19_tests");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(format!("{name}_{}.png", uuid::Uuid::new_v4().simple()));
+        img.save(&path).unwrap();
+        path
+    }
+
     fn editor_with_image() -> (EditorState, String) {
         let mut editor = EditorState::new(Document::new("Mask", 300.0, 200.0));
         let layer = editor.document.layers[0].id.clone();
@@ -304,6 +439,21 @@ mod tests {
         let id = image.id.clone();
         editor.document.add_object(image);
         (editor, id)
+    }
+
+    fn editor_with_real_image(
+        width: u32,
+        height: u32,
+    ) -> (EditorState, String, std::path::PathBuf) {
+        let path = write_test_image("crop", width, height);
+        let mut editor = EditorState::new(Document::new("Mask", 300.0, 200.0));
+        let layer = editor.document.layers[0].id.clone();
+        let img_obj = ImageObject::new(path.to_string_lossy().to_string(), width, height, 25.4);
+        // 1px = 1mm at 25.4 dpi
+        let image = Object::new(layer, Shape::Image(img_obj));
+        let id = image.id.clone();
+        editor.document.add_object(image);
+        (editor, id, path)
     }
 
     fn shape(editor: &mut EditorState, x0: f64, y0: f64, x1: f64, y1: f64) -> String {
@@ -385,5 +535,103 @@ mod tests {
                 .crop_image_to_shapes(&image, std::slice::from_ref(&shape))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn apply_crop_path_is_undoable_and_excludes_pixels() {
+        let (mut editor, image_id, _path) = editor_with_real_image(100, 50);
+        // shape covers left half (x 0..50mm in local image coords where 1px=1mm)
+        let shape_id = shape(&mut editor, 0.0, 0.0, 50.0, 50.0);
+        let report = editor
+            .apply_image_crop_path(&image_id, std::slice::from_ref(&shape_id))
+            .unwrap();
+        assert_eq!(report.paths, 1);
+        let obj = editor.document.object(&image_id).unwrap();
+        let Shape::Image(img) = &obj.shape else {
+            panic!("not image")
+        };
+        assert_eq!(img.crop_paths.len(), 1);
+
+        // process_object should exclude right-half pixels (outside crop path)
+        let img_path = std::path::PathBuf::from(&img.path);
+        let bmp = crate::raster::process_object(&img_path, img).unwrap();
+        // left half white (no burn), right half outside crop -> excluded (no burn)
+        // so no burned pixels at all in this synthetic image? left half is white=255 -> no burn.
+        // Let's use a different fixture: all black
+        assert!(bmp.burned_count() == 0);
+
+        assert!(editor.undo().is_some());
+        let obj = editor.document.object(&image_id).unwrap();
+        let Shape::Image(img) = &obj.shape else {
+            panic!("not image")
+        };
+        assert!(img.crop_paths.is_empty());
+    }
+
+    #[test]
+    fn crop_path_masks_pixels_and_flatten_writes_png() {
+        // all-black image so burned pixels are visible
+        let mut raw = image::RgbaImage::new(100, 50);
+        for p in raw.pixels_mut() {
+            *p = image::Rgba([0, 0, 0, 255]);
+        }
+        let dir = std::env::temp_dir().join("beamburin_g19_tests");
+        std::fs::create_dir_all(&dir).unwrap();
+        let src_path = dir.join(format!("black_{}.png", uuid::Uuid::new_v4().simple()));
+        raw.save(&src_path).unwrap();
+        let mut editor = EditorState::new(Document::new("Mask", 300.0, 200.0));
+        let layer = editor.document.layers[0].id.clone();
+        let image = Object::new(
+            layer,
+            Shape::Image(ImageObject::new(
+                src_path.to_string_lossy().to_string(),
+                100,
+                50,
+                25.4,
+            )),
+        );
+        let image_id = image.id.clone();
+        editor.document.add_object(image);
+        let shape_id = shape(&mut editor, 0.0, 0.0, 50.0, 50.0); // left half
+        editor
+            .apply_image_crop_path(&image_id, std::slice::from_ref(&shape_id))
+            .unwrap();
+
+        let Shape::Image(img) = &editor.document.object(&image_id).unwrap().shape else {
+            panic!()
+        };
+        let bmp = crate::raster::process_object(std::path::Path::new(&img.path), img).unwrap();
+        let burned = bmp.burned_count();
+        // only left half should burn: ~50*50 = 2500, allow tolerance for edge sampling
+        assert!(burned > 2000 && burned < 3000, "burned={burned}");
+
+        let out = editor.flatten_image_crop(&image_id).unwrap();
+        let out_path = std::path::Path::new(&out);
+        assert!(out_path.is_file());
+        let flat = image::open(out_path).unwrap().to_rgba8();
+        // right half should be transparent after flatten
+        let right_pixel = flat.get_pixel(75, 25);
+        assert_eq!(right_pixel[3], 0, "right side should be transparent");
+        let left_pixel = flat.get_pixel(25, 25);
+        assert_eq!(left_pixel[3], 255, "left side should be opaque");
+
+        let Shape::Image(img) = &editor.document.object(&image_id).unwrap().shape else {
+            panic!()
+        };
+        assert!(img.crop.is_none() && img.crop_paths.is_empty());
+    }
+
+    #[test]
+    fn remove_image_crop_clears_path_crop() {
+        let (mut editor, image_id) = editor_with_image();
+        let shape_id = shape(&mut editor, 10.0, 10.0, 40.0, 30.0);
+        editor
+            .apply_image_crop_path(&image_id, &[shape_id])
+            .unwrap();
+        assert!(editor.remove_image_crop(&image_id).is_ok());
+        let Shape::Image(img) = &editor.document.object(&image_id).unwrap().shape else {
+            panic!()
+        };
+        assert!(img.crop_paths.is_empty());
     }
 }

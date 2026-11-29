@@ -1019,9 +1019,10 @@ fn preview_key(
     let settings = &image.settings;
     let mut key = String::new();
     let mask_key = format!("{:?}", image.mask_paths);
+    let crop_paths_key = format!("{:?}", image.crop_paths);
     let _ = write!(
         key,
-        "{}|{length}|{modified}|{}|{}|{}|{crop:?}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{max_side}",
+        "{}|{length}|{modified}|{}|{}|{}|{crop:?}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{max_side}",
         path.display(),
         image.width_px,
         image.height_px,
@@ -1036,6 +1037,7 @@ fn preview_key(
         image.mask_invert,
         image.mask_alpha,
         image.mask_alpha_threshold,
+        crop_paths_key,
     );
     key
 }
@@ -1044,6 +1046,60 @@ fn preview_key(
 struct PreparedImage {
     luma: Arc<image::GrayImage>,
     exclude: Option<Vec<bool>>,
+}
+
+/// Bounded RGBA source and its optional exclusion buffer, for flattening crops.
+pub struct PreparedRgba {
+    pub rgba: image::RgbaImage,
+    pub exclude: Option<Vec<bool>>,
+    /// Pixels excluded by path crop only (for flattening crop into transparency).
+    pub crop_exclude: Option<Vec<bool>>,
+}
+
+/// Decode and prepare an image as RGBA, applying crop/rotation/size/masks.
+/// This is used by non-destructive flatten operations.
+pub fn prepared_rgba(
+    path: &std::path::Path,
+    image: &crate::objects::ImageObject,
+) -> Result<PreparedRgba> {
+    let picture = load_prepared_picture(path, image, None)?;
+    let width = picture.width();
+    let height = picture.height();
+    let alpha_exclude = alpha_mask_exclusion(&picture, image);
+    let rgba = picture.to_rgba8();
+    let rgb = image::DynamicImage::ImageRgba8(rgba.clone()).to_rgb8();
+    let colour_exclude = colour_exclusion(&rgb, &image.mask_rgb(), image.mask_tolerance);
+    let crop_exclude = if image.crop_paths.is_empty() {
+        None
+    } else {
+        vector_mask_exclusion(
+            &image.crop_paths,
+            true,
+            usize::try_from(width).unwrap_or(0),
+            usize::try_from(height).unwrap_or(0),
+            image.width_mm(),
+            image.height_mm(),
+        )
+    };
+    let exclude = combine_exclusions(
+        combine_exclusions(
+            combine_exclusions(colour_exclude, alpha_exclude),
+            vector_mask_exclusion(
+                &image.mask_paths,
+                image.mask_invert,
+                usize::try_from(width).unwrap_or(0),
+                usize::try_from(height).unwrap_or(0),
+                image.width_mm(),
+                image.height_mm(),
+            ),
+        ),
+        crop_exclude.clone(),
+    );
+    Ok(PreparedRgba {
+        rgba,
+        exclude,
+        crop_exclude,
+    })
 }
 
 /// Decode the source and apply flips, crop, rotation and working size.
@@ -1172,16 +1228,32 @@ fn prepared_image(
     if image.settings.despeckle {
         luma = despeckle(&luma);
     }
-    let exclude = combine_exclusions(
-        combine_exclusions(colour_exclude, alpha_exclude),
+    let crop_exclude = if image.crop_paths.is_empty() {
+        None
+    } else {
+        // crop_paths keep pixels inside the paths (invert=false means exclude outside).
         vector_mask_exclusion(
-            &image.mask_paths,
-            image.mask_invert,
+            &image.crop_paths,
+            true,
             prepared_width,
             prepared_height,
             image.width_mm(),
             image.height_mm(),
+        )
+    };
+    let exclude = combine_exclusions(
+        combine_exclusions(
+            combine_exclusions(colour_exclude, alpha_exclude),
+            vector_mask_exclusion(
+                &image.mask_paths,
+                image.mask_invert,
+                prepared_width,
+                prepared_height,
+                image.width_mm(),
+                image.height_mm(),
+            ),
         ),
+        crop_exclude,
     );
     let luma = Arc::new(luma);
     if max_side.is_some()

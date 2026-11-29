@@ -338,7 +338,7 @@ Números medidos:
 | G-16 | Sub-camadas por entrada de corte | ausente |
 | G-17 | Cut-through no início e no fim | **implementado (assunção F3)** |
 | G-18 | *Flood fill* | **implementado (assunção F3)** |
-| G-19 | *Crop* de imagem como caminho (aplicar, remover, achatar) | ausente (só crop de página em PDF/DXF) |
+| G-19 | *Crop* de imagem como caminho (aplicar, remover, achatar) | **implementado no âmbito observável**: crop retangular existente + crop por caminho (aplicar/remover/achatar) com undo; exclusão por caminho no raster; testes de pixels e undo |
 | G-20 | Converter em bitmap, caminho ou corte | ausente |
 | G-21 | Cortes por último na ordem do trabalho | ausente |
 | G-22 | Espelhar sobre uma linha | ausente (só flip H/V) |
@@ -379,7 +379,7 @@ de runtime (F3); até lá ficam como desconhecidos e não se inventam.
 |---|---|---|
 | G-22 | ausente | **presente** — espelhar sobre uma linha existe, com menu e testes |
 | G-26 | ausente | **presente** — editar e achatar array existem, com menu |
-| G-19 | ausente | **parcial** — só crop retangular; falta crop por caminho |
+| G-19 | ausente | **implementado no âmbito observável** — crop retangular e crop por caminho (aplicar, remover, achatar) com undo; teste de pixels |
 | G-20 | ausente | **parcial** — converter em caminho existe; faltam bitmap e corte |
 | G-02 | ausente | **parcial** — um só campo de potência, etiquetado como máximo |
 | G-04 | parcial | **parcial/implementado no âmbito observável** — opções de trabalho expostas; remoção de sobreposições por operação/potência; prioridade por objeto/«por direção» adiada à observação runtime |
@@ -412,7 +412,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 | G-08 | *Wobble* | **implementado** | Desvio determinístico (mesma semente, mesmo resultado) com comprimento de onda e amplitude; UI/MCP/editor; teste de reprodutibilidade |
 | G-09 | Rampa de potência | **implementado** | Comprimento de rampa sobe e desce S no início e fim de cada linha; 0 desliga; writer/UI/MCP; teste do perfil de S |
 | G-10 | Ângulo por passagem | **implementado** | Ângulo por passagem com incremento e contagem; cruzado = duas passagens a 90° (compat); teste dos ângulos emitidos |
-| G-19 | *Crop* de imagem por caminho | parcial (retangular) | Caminho selecionado recorta a imagem; aplicar, remover e achatar com undo; teste de pixels |
+| G-19 | *Crop* de imagem por caminho | **implementado no âmbito observável** | Caminho fechado recorta a imagem (crop por caminho), com aplicar, remover, achatar e undo; teste de pixels/regressão |
 | G-20 | Converter em bitmap, caminho ou corte | parcial (caminho) | Caminho para formas e texto; rasterizar para bitmap; mudar o modo da camada; undo por operação; teste |
 | G-21 | Cortes por último | ausente | Opção que coloca operações de corte depois das de gravação; teste de sequência |
 | G-23 | Mover para as oito âncoras da página | ausente | Mover a seleção para cada âncora com margem; teste de coordenadas nos cantos e nos lados |

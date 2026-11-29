@@ -1506,6 +1506,31 @@ impl McpServer {
                     "height_mm": report.height_mm
                 }))
             }
+            "apply_image_crop_path" => {
+                let image = string(arguments, "image").ok_or_else(|| missing("image"))?;
+                let shapes = string_list(arguments, "shapes")?;
+                let report = self
+                    .editor
+                    .apply_image_crop_path(&image, &shapes)
+                    .map_err(BeamError::InvalidInput)?;
+                Ok(json!({"paths": report.paths, "shapes_removed": report.shapes_removed}))
+            }
+            "remove_image_crop_path" => {
+                let image = string(arguments, "image").ok_or_else(|| missing("image"))?;
+                let removed = self
+                    .editor
+                    .remove_image_crop_path(&image)
+                    .map_err(BeamError::InvalidInput)?;
+                Ok(json!({"removed": removed}))
+            }
+            "flatten_image_crop" => {
+                let image = string(arguments, "image").ok_or_else(|| missing("image"))?;
+                let path = self
+                    .editor
+                    .flatten_image_crop(&image)
+                    .map_err(BeamError::InvalidInput)?;
+                Ok(json!({"path": path}))
+            }
             "remove_image_crop" => {
                 let image = string(arguments, "image").ok_or_else(|| missing("image"))?;
                 let removed = self
@@ -2774,8 +2799,26 @@ fn tool_definitions() -> Vec<Value> {
             }, "required": ["image", "shapes"]}),
         ),
         tool_with(
+            "apply_image_crop_path",
+            "Apply closed shapes as a non-rectangular crop path on one image.",
+            json!({"type": "object", "properties": {
+                "image": {"type": "string"},
+                "shapes": {"type": "array", "items": {"type": "string"}}
+            }, "required": ["image", "shapes"]}),
+        ),
+        tool_with(
+            "remove_image_crop_path",
+            "Clear an image's path crop (keeps rectangular crop).",
+            json!({"type": "object", "properties": {"image": {"type": "string"}}, "required": ["image"]}),
+        ),
+        tool_with(
+            "flatten_image_crop",
+            "Flatten current crop (rectangular/path) into a new PNG and replace image source.",
+            json!({"type": "object", "properties": {"image": {"type": "string"}}, "required": ["image"]}),
+        ),
+        tool_with(
             "remove_image_crop",
-            "Clear an image's crop.",
+            "Clear an image's crop (rectangular and path).",
             json!({"type": "object", "properties": {"image": {"type": "string"}}, "required": ["image"]}),
         ),
         tool_with(
