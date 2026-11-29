@@ -271,7 +271,12 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let mut jobs = Jobs::new();
         let id = jobs
-            .start_export("export_gcode", &rectangle_document(), &path)
+            .start_export(
+                "export_gcode",
+                &rectangle_document(),
+                &path,
+                crate::gcode::JobOptions::default(),
+            )
             .unwrap();
         assert_eq!(wait_for(&jobs, &id), "done");
         let status = jobs.status(&id).unwrap();
@@ -292,7 +297,12 @@ mod tests {
             let _ = std::fs::remove_file(&path);
             let mut jobs = Jobs::new();
             let id = jobs
-                .start_export(tool, &rectangle_document(), &path)
+                .start_export(
+                    tool,
+                    &rectangle_document(),
+                    &path,
+                    crate::gcode::JobOptions::default(),
+                )
                 .unwrap();
             assert_eq!(wait_for(&jobs, &id), "done");
             assert!(path.is_file(), "{tool} did not write the file");
@@ -305,8 +315,13 @@ mod tests {
         let mut jobs = Jobs::new();
         let path = std::env::temp_dir().join("beamburin_job_none.bin");
         assert!(
-            jobs.start_export("export_pdf", &rectangle_document(), &path)
-                .is_err()
+            jobs.start_export(
+                "export_pdf",
+                &rectangle_document(),
+                &path,
+                crate::gcode::JobOptions::default(),
+            )
+            .is_err()
         );
         assert!(jobs.status("job-1").is_none());
         assert!(jobs.cancel("job-1").is_none());
