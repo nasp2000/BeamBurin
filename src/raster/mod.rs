@@ -1074,7 +1074,7 @@ pub fn prepared_rgba(
     } else {
         vector_mask_exclusion(
             &image.crop_paths,
-            true,
+            false,
             usize::try_from(width).unwrap_or(0),
             usize::try_from(height).unwrap_or(0),
             image.width_mm(),
@@ -1234,7 +1234,7 @@ fn prepared_image(
         // crop_paths keep pixels inside the paths (invert=false means exclude outside).
         vector_mask_exclusion(
             &image.crop_paths,
-            true,
+            false,
             prepared_width,
             prepared_height,
             image.width_mm(),

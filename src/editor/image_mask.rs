@@ -558,14 +558,14 @@ mod tests {
         // left half white (no burn), right half outside crop -> excluded (no burn)
         // so no burned pixels at all in this synthetic image? left half is white=255 -> no burn.
         // Let's use a different fixture: all black
-        assert!(bmp.burned() == 0);
+        assert_eq!(bmp.burned(), 0);
 
         assert!(editor.undo().is_some());
         let obj = editor.document.object(&image_id).unwrap();
         let Shape::Image(img) = &obj.shape else {
             panic!("not image")
         };
-        assert!(img.crop_paths.is_empty());
+        assert_eq!(img.crop_paths.len(), 0, "crop_paths should be empty");
     }
 
     #[test]
@@ -632,6 +632,6 @@ mod tests {
         let Shape::Image(img) = &editor.document.object(&image_id).unwrap().shape else {
             panic!()
         };
-        assert!(img.crop_paths.is_empty());
+        assert_eq!(img.crop_paths.len(), 0, "crop_paths should be empty");
     }
 }
