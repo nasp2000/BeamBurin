@@ -2909,6 +2909,71 @@ impl EditorState {
         )
     }
 
+    /// Move the selection to a page anchor, keeping a margin from the page edge.
+    ///
+    /// The selection bounds are placed against the chosen anchor of the work area.
+    /// Returns false when there is no movable selection or bounds.
+    pub fn move_selection_to_page_anchor(
+        &mut self,
+        anchor: super::alignment::PageAnchor,
+        margin_mm: f64,
+    ) -> bool {
+        use super::alignment::PageAnchor;
+        let ids = self.selection.ids().to_vec();
+        if ids.is_empty() {
+            return false;
+        }
+        let Some((min, max)) = self.selected_bounds() else {
+            return false;
+        };
+        let width = self.document.width_mm;
+        let height = self.document.height_mm;
+        let margin = if margin_mm.is_finite() {
+            margin_mm.max(0.0)
+        } else {
+            0.0
+        };
+        let sel_w = max.x - min.x;
+        let sel_h = max.y - min.y;
+        let target_x = match anchor {
+            PageAnchor::TopLeft | PageAnchor::MiddleLeft | PageAnchor::BottomLeft => margin,
+            PageAnchor::TopCenter | PageAnchor::BottomCenter => (width - sel_w) / 2.0,
+            PageAnchor::TopRight | PageAnchor::MiddleRight | PageAnchor::BottomRight => {
+                width - margin - sel_w
+            }
+        };
+        let target_y = match anchor {
+            PageAnchor::BottomLeft | PageAnchor::BottomCenter | PageAnchor::BottomRight => margin,
+            PageAnchor::MiddleLeft | PageAnchor::MiddleRight => (height - sel_h) / 2.0,
+            PageAnchor::TopLeft | PageAnchor::TopCenter | PageAnchor::TopRight => {
+                height - margin - sel_h
+            }
+        };
+        let dx = target_x - min.x;
+        let dy = target_y - min.y;
+        if dx.abs() < 1e-9 && dy.abs() < 1e-9 {
+            return false;
+        }
+        self.record_action("Move to page anchor");
+        let mut moved = false;
+        for id in ids {
+            let Some(layer_id) = self.document.object(&id).map(|o| o.layer_id.clone()) else {
+                continue;
+            };
+            if self.document.layer(&layer_id).is_some_and(|l| l.locked) {
+                continue;
+            }
+            if let Some(object) = self.document.object_mut(&id) {
+                if object.locked || !object.visible {
+                    continue;
+                }
+                object.translate(dx, dy);
+                moved = true;
+            }
+        }
+        moved
+    }
+
     /// Align the selection. A single object aligns to the work area; several
     /// objects align to the selection bounds.
     pub fn align_selection(&mut self, mode: super::alignment::AlignMode) -> bool {
@@ -5322,6 +5387,47 @@ mod tests {
             let (min, _) = object.bounds().unwrap();
             assert!((min.x).abs() < 1e-9);
         }
+    }
+
+    #[test]
+    fn move_selection_to_page_anchor_corners_and_sides() {
+        use super::super::alignment::PageAnchor;
+        let mut editor = editor();
+        editor.document.width_mm = 200.0;
+        editor.document.height_mm = 100.0;
+        let rect = editor
+            .add_rectangle(Point2::new(50.0, 30.0), Point2::new(70.0, 50.0))
+            .unwrap();
+        editor.selection.clear();
+        editor.selection.add(rect.clone());
+        let margin = 5.0;
+        let check = |editor: &mut EditorState, anchor: PageAnchor, ex: f64, ey: f64| {
+            editor.selection.clear();
+            editor.selection.add(rect.clone());
+            assert!(editor.move_selection_to_page_anchor(anchor, margin));
+            let (min, max) = editor.document.object(&rect).unwrap().bounds().unwrap();
+            assert!(
+                (min.x - ex).abs() < 1e-6,
+                "{anchor:?} min.x {} != {ex}",
+                min.x
+            );
+            assert!(
+                (min.y - ey).abs() < 1e-6,
+                "{anchor:?} min.y {} != {ey}",
+                min.y
+            );
+            assert!((max.x - (ex + 20.0)).abs() < 1e-6);
+            assert!((max.y - (ey + 20.0)).abs() < 1e-6);
+        };
+        check(&mut editor, PageAnchor::BottomLeft, 5.0, 5.0);
+        check(&mut editor, PageAnchor::BottomRight, 175.0, 5.0);
+        check(&mut editor, PageAnchor::TopLeft, 5.0, 75.0);
+        check(&mut editor, PageAnchor::TopRight, 175.0, 75.0);
+        check(&mut editor, PageAnchor::BottomCenter, 90.0, 5.0);
+        check(&mut editor, PageAnchor::TopCenter, 90.0, 75.0);
+        check(&mut editor, PageAnchor::MiddleLeft, 5.0, 40.0);
+        check(&mut editor, PageAnchor::MiddleRight, 175.0, 40.0);
+        assert!(editor.undo().is_some());
     }
 
     #[test]

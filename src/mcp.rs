@@ -1539,6 +1539,40 @@ impl McpServer {
                     .map_err(BeamError::InvalidInput)?;
                 Ok(json!({"removed": removed}))
             }
+            "move_selection_to_page_anchor" => {
+                self.select_scope(arguments)?;
+                let anchor_name = string(arguments, "anchor").ok_or_else(|| missing("anchor"))?;
+                let margin_mm = number(arguments, "margin_mm").unwrap_or(0.0);
+                let anchor = match anchor_name.as_str() {
+                    "top_left" | "top-left" => crate::editor::alignment::PageAnchor::TopLeft,
+                    "top_center" | "top-center" | "top" => {
+                        crate::editor::alignment::PageAnchor::TopCenter
+                    }
+                    "top_right" | "top-right" => crate::editor::alignment::PageAnchor::TopRight,
+                    "middle_left" | "middle-left" | "left" => {
+                        crate::editor::alignment::PageAnchor::MiddleLeft
+                    }
+                    "middle_right" | "middle-right" | "right" => {
+                        crate::editor::alignment::PageAnchor::MiddleRight
+                    }
+                    "bottom_left" | "bottom-left" => {
+                        crate::editor::alignment::PageAnchor::BottomLeft
+                    }
+                    "bottom_center" | "bottom-center" | "bottom" => {
+                        crate::editor::alignment::PageAnchor::BottomCenter
+                    }
+                    "bottom_right" | "bottom-right" => {
+                        crate::editor::alignment::PageAnchor::BottomRight
+                    }
+                    _ => {
+                        return Err(BeamError::InvalidInput(format!(
+                            "unknown anchor: {anchor_name}"
+                        )));
+                    }
+                };
+                let moved = self.editor.move_selection_to_page_anchor(anchor, margin_mm);
+                Ok(json!({"moved": moved, "anchor": anchor_name, "margin_mm": margin_mm}))
+            }
             "set_start_point" => {
                 let id = string(arguments, "id").ok_or_else(|| missing("id"))?;
                 let x = number(arguments, "x").ok_or_else(|| missing("x"))?;
@@ -2836,6 +2870,15 @@ fn tool_definitions() -> Vec<Value> {
             "remove_image_crop",
             "Clear an image's crop (rectangular and path).",
             json!({"type": "object", "properties": {"image": {"type": "string"}}, "required": ["image"]}),
+        ),
+        tool_with(
+            "move_selection_to_page_anchor",
+            "Move selected objects to one of the eight page anchors (corners/sides) with an optional margin in mm.",
+            json!({"type": "object", "properties": {
+                "ids": {"type": "array", "items": {"type": "string"}},
+                "anchor": {"type": "string", "enum": ["top_left","top_center","top_right","middle_left","middle_right","bottom_left","bottom_center","bottom_right"]},
+                "margin_mm": {"type": "number"}
+            }, "required": ["anchor"]}),
         ),
         tool_with(
             "mirror_across_line",

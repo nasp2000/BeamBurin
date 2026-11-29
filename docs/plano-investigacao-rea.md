@@ -342,7 +342,7 @@ Números medidos:
 | G-20 | Converter em bitmap, caminho ou corte | **implementado no âmbito observável**: converter em caminho já existia; converter seleção em bitmap (rasteriza para PNG/imagem) e converter para corte (modo OutlineCutting na operação/camada) adicionados com UI/MCP/testes |
 | G-21 | Cortes por último na ordem do trabalho | **implementado no âmbito observável**: opção `cuts_last` em JobOptions/UI/MCP/preset reordena OutlineCutting após gravação/fill mantendo ordem relativa; teste de sequência job engrave+cut |
 | G-22 | Espelhar sobre uma linha | ausente (só flip H/V) |
-| G-23 | Mover para as oito âncoras da página | ausente (só X/Y e centro) |
+| G-23 | Mover para as oito âncoras da página | **implementado no âmbito observável**: 8 âncoras (cantos/lados) com margem; núcleo+MCP+testes de coordenadas |
 | G-24 | Eliminar formas duplicadas na UI | parcial (núcleo e MCP têm remoção; a UI só relata) |
 | G-25 | *Fillet* de cantos | ausente |
 | G-26 | Editar e achatar array paramétrico | ausente |
@@ -415,7 +415,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 | G-19 | *Crop* de imagem por caminho | **implementado no âmbito observável** | Caminho fechado recorta a imagem (crop por caminho), com aplicar, remover, achatar e undo; teste de pixels/regressão |
 | G-20 | Converter em bitmap, caminho ou corte | **implementado no âmbito observável** | Caminho já existia; seleção rasterizada para bitmap (PNG, DPI configurável) e conversão para corte (operação/camada para OutlineCutting) com undo; testes |
 | G-21 | Cortes por último | **implementado no âmbito observável** | Opção `cuts_last` coloca operações OutlineCutting depois das de gravação/fill na ordem de execução; UI/MCP/preset; teste de sequência |
-| G-23 | Mover para as oito âncoras da página | ausente | Mover a seleção para cada âncora com margem; teste de coordenadas nos cantos e nos lados |
+| G-23 | Mover para as oito âncoras da página | **implementado no âmbito observável** | Mover seleção para 8 âncoras da página com margem; MCP; testes de coordenadas nos cantos e lados |
 | G-24 | Eliminar duplicadas na UI | parcial (núcleo pronto) | Comando com pré-visualização e undo a chamar a remoção existente; teste de UI |
 | G-25 | *Fillet* de cantos | ausente | Arredondar cantos com raio, incluindo internos, e remover; raio maior que o lado é rejeitado; teste geométrico |
 | G-29 | *Bundles* de configuração | ausente | Pacote com preferências e bibliotecas, com versão e validação; round-trip e ficheiro corrompido testados |
