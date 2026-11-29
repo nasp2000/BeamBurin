@@ -4726,9 +4726,8 @@ fn fillet_all_path_corners(path: &Path, radius: f64) -> std::result::Result<Path
         path.segments[0].start()
     };
     let start = current;
-    for i in 0..n {
+    for (i, seg) in path.segments.iter().copied().enumerate().take(n) {
         let v_next = (i + 1) % n;
-        let seg = path.segments[i];
         match seg {
             Segment::Line { .. } => {
                 if let Some((_prev, corner, next_to)) = fillet_info(v_next) {
@@ -4757,7 +4756,7 @@ fn fillet_all_path_corners(path: &Path, radius: f64) -> std::result::Result<Path
                     current = to;
                 }
             }
-            other => {
+            other @ Segment::Cubic(_) => {
                 out.push(other);
                 current = other.end();
             }
