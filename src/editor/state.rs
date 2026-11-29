@@ -2385,50 +2385,49 @@ impl EditorState {
             }
             let new_shape = match &object.shape {
                 Shape::Rect { width, height, .. } => {
-                    let mut p = Path::new();
-                    p.closed = true;
-                    let w = *width;
-                    let h = *height;
-                    let r = radius.min(w.min(h) / 2.0);
-                    let k = CORNER_K * r;
-                    // corners: bl(0,0), br(w,0), tr(w,h), tl(0,h) in local coords; but we want rounded
-                    let p0 = Point2::new(r, 0.0);
-                    let p1 = Point2::new(w - r, 0.0);
-                    let p2 = Point2::new(w, r);
-                    let p3 = Point2::new(w, h - r);
-                    let p4 = Point2::new(w - r, h);
-                    let p5 = Point2::new(r, h);
-                    let p6 = Point2::new(0.0, h - r);
-                    let p7 = Point2::new(0.0, r);
-                    p.push(Segment::Line { from: p0, to: p1 });
-                    p.push(Segment::Cubic(crate::geometry::CubicBezier {
+                    let mut rounded = Path::new();
+                    rounded.closed = true;
+                    let width_mm = *width;
+                    let height_mm = *height;
+                    let corner = radius.min(width_mm.min(height_mm) / 2.0);
+                    let kappa = CORNER_K * corner;
+                    let p0 = Point2::new(corner, 0.0);
+                    let p1 = Point2::new(width_mm - corner, 0.0);
+                    let p2 = Point2::new(width_mm, corner);
+                    let p3 = Point2::new(width_mm, height_mm - corner);
+                    let p4 = Point2::new(width_mm - corner, height_mm);
+                    let p5 = Point2::new(corner, height_mm);
+                    let p6 = Point2::new(0.0, height_mm - corner);
+                    let p7 = Point2::new(0.0, corner);
+                    rounded.push(Segment::Line { from: p0, to: p1 });
+                    rounded.push(Segment::Cubic(crate::geometry::CubicBezier {
                         p0: p1,
-                        p1: Point2::new(w - r + k, 0.0),
-                        p2: Point2::new(w, r - k),
+                        p1: Point2::new(width_mm - corner + kappa, 0.0),
+                        p2: Point2::new(width_mm, corner - kappa),
                         p3: p2,
                     }));
-                    p.push(Segment::Line { from: p2, to: p3 });
-                    p.push(Segment::Cubic(crate::geometry::CubicBezier {
+                    rounded.push(Segment::Line { from: p2, to: p3 });
+                    rounded.push(Segment::Cubic(crate::geometry::CubicBezier {
                         p0: p3,
-                        p1: Point2::new(w, h - r + k),
-                        p2: Point2::new(w - r + k, h),
+                        p1: Point2::new(width_mm, height_mm - corner + kappa),
+                        p2: Point2::new(width_mm - corner + kappa, height_mm),
                         p3: p4,
                     }));
-                    p.push(Segment::Line { from: p4, to: p5 });
-                    p.push(Segment::Cubic(crate::geometry::CubicBezier {
+                    rounded.push(Segment::Line { from: p4, to: p5 });
+                    rounded.push(Segment::Cubic(crate::geometry::CubicBezier {
                         p0: p5,
-                        p1: Point2::new(r - k, h),
-                        p2: Point2::new(0.0, h - r + k),
+                        p1: Point2::new(corner - kappa, height_mm),
+                        p2: Point2::new(0.0, height_mm - corner + kappa),
                         p3: p6,
                     }));
-                    p.push(Segment::Line { from: p6, to: p7 });
-                    p.push(Segment::Cubic(crate::geometry::CubicBezier {
+                    rounded.push(Segment::Line { from: p6, to: p7 });
+                    rounded.push(Segment::Cubic(crate::geometry::CubicBezier {
                         p0: p7,
-                        p1: Point2::new(0.0, r - k),
-                        p2: Point2::new(r - k, 0.0),
+                        p1: Point2::new(0.0, corner - kappa),
+                        p2: Point2::new(corner - kappa, 0.0),
                         p3: p0,
                     }));
-                    Some(Shape::Path(p))
+                    Some(Shape::Path(rounded))
                 }
                 Shape::Path(path) => fillet_all_path_corners(path, radius).ok().map(Shape::Path),
                 _ => None,
@@ -4611,6 +4610,7 @@ const CORNER_K: f64 = 0.552_284_749_830_793_6;
 
 /// Fillet all line-line corners of a closed/open polyline-like path.
 /// Returns `Err` when any corner cannot fit the radius.
+#[allow(clippy::too_many_lines)]
 fn fillet_all_path_corners(path: &Path, radius: f64) -> std::result::Result<Path, String> {
     let count = path.segments.len();
     if count < 2 {
@@ -4699,7 +4699,7 @@ fn fillet_all_path_corners(path: &Path, radius: f64) -> std::result::Result<Path
                         current = to;
                     }
                 }
-                other => {
+                other @ Segment::Cubic(_) => {
                     out.push(other);
                     current = other.end();
                 }
