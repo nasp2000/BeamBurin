@@ -3190,7 +3190,8 @@ fn tool_definitions() -> Vec<Value> {
                 "assisted_ordering": {"type": "boolean"},
                 "offset_to_origin": {"type": "boolean"},
                 "origin": {"type": "string"},
-                "remove_overlaps": {"type": "boolean"}
+                "remove_overlaps": {"type": "boolean"},
+                "cuts_last": {"type": "boolean"}
             }, "required": ["path"]}),
         ),
         tool_with(

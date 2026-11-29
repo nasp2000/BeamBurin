@@ -571,6 +571,7 @@ impl BeamBurinApp {
         self.gcode_assisted_ordering = preset.assisted_ordering;
         self.gcode_offset_to_origin = preset.offset_to_origin;
         self.gcode_remove_overlaps = preset.remove_overlaps;
+        self.gcode_cuts_last = preset.cuts_last;
     }
 
     pub(super) fn apply_image_export_preset(
@@ -1399,6 +1400,7 @@ impl BeamBurinApp {
                 assisted_ordering: self.gcode_assisted_ordering,
                 offset_to_origin: self.gcode_offset_to_origin,
                 remove_overlaps: self.gcode_remove_overlaps,
+                cuts_last: self.gcode_cuts_last,
             };
             match self.preferences.export_presets.upsert(preset) {
                 Ok(()) => {

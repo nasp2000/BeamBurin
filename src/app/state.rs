@@ -195,6 +195,7 @@ impl BeamBurinApp {
             gcode_assisted_ordering: true,
             gcode_offset_to_origin: false,
             gcode_remove_overlaps: false,
+            gcode_cuts_last: false,
             export_presets_open: false,
             preset_file_kind: crate::config::presets_file::PresetKind::Gcode,
             pending_preset_import: None,

@@ -127,6 +127,8 @@ impl BeamBurinApp {
                     .on_hover_text("Shift the job so its lower-left corner is at (0, 0)");
                 ui.checkbox(&mut self.gcode_remove_overlaps, "Remove overlaps")
                     .on_hover_text("Cut each collinear stretch covered by another once per operation and power; off keeps current G-code");
+                ui.checkbox(&mut self.gcode_cuts_last, "Cuts last")
+                    .on_hover_text("Run OutlineCutting operations after engraving/fill operations");
             });
             ui.separator();
             ui.horizontal(|ui| {

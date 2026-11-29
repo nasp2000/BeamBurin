@@ -640,6 +640,7 @@ mod tests {
             assisted_ordering: true,
             offset_to_origin: false,
             remove_overlaps: false,
+            cuts_last: false,
         }
     }
 

@@ -89,6 +89,8 @@ pub struct JobOptions {
     /// Remove collinear overlapping cut stretches within the same operation and
     /// power so each covered stretch is cut once. Off by default.
     pub remove_overlaps: bool,
+    /// Run outline-cutting operations after engraving/fill operations.
+    pub cuts_last: bool,
 }
 
 impl Default for JobOptions {
@@ -101,6 +103,7 @@ impl Default for JobOptions {
             origin: JobOrigin::BottomLeft,
             smooth_mm: 0.0,
             remove_overlaps: false,
+            cuts_last: false,
         }
     }
 }
@@ -2010,8 +2013,10 @@ fn lerp(from: Point2, to: Point2, t: f64) -> Point2 {
 ///
 /// The panel order breaks ties, but an operation never runs before one it
 /// depends on. Dependencies on operations that no longer exist are ignored here;
-/// [`Document::validate`] rejects them before a job is written.
-pub fn ordered_operation_ids(document: &Document) -> Vec<String> {
+/// [`Document::validate`] rejects them before a job is written. When
+/// `cuts_last` is true, `OutlineCutting` operations are moved after other
+/// operations while preserving relative order within each group.
+pub fn ordered_operation_ids(document: &Document, cuts_last: bool) -> Vec<String> {
     let mut emitted: Vec<String> = Vec::new();
     let mut remaining: Vec<usize> = (0..document.operations.len()).collect();
     while !remaining.is_empty() {
@@ -2041,15 +2046,36 @@ pub fn ordered_operation_ids(document: &Document) -> Vec<String> {
             break;
         }
     }
-    emitted
+    if cuts_last {
+        let is_cut = |id: &str| {
+            document
+                .operations
+                .iter()
+                .find(|op| op.id == id)
+                .is_some_and(|op| op.op_type == crate::operations::OperationType::OutlineCutting)
+        };
+        let mut non_cut = Vec::new();
+        let mut cut = Vec::new();
+        for id in emitted {
+            if is_cut(&id) {
+                cut.push(id);
+            } else {
+                non_cut.push(id);
+            }
+        }
+        non_cut.extend(cut);
+        non_cut
+    } else {
+        emitted
+    }
 }
 
 /// Order toolpaths by the position of their operation in execution order.
 ///
 /// The sort is stable, so objects inside one operation keep their document
 /// order, and toolpaths without an operation come last.
-pub fn order_by_operation(toolpaths: &mut [Toolpath], document: &Document) {
-    let order = ordered_operation_ids(document);
+pub fn order_by_operation(toolpaths: &mut [Toolpath], document: &Document, cuts_last: bool) {
+    let order = ordered_operation_ids(document, cuts_last);
     let rank = |toolpath: &Toolpath| {
         toolpath
             .operation_id
@@ -2586,7 +2612,7 @@ pub fn planned_toolpaths_cancellable(
     cancel: &dyn Fn() -> bool,
 ) -> Result<(Vec<Toolpath>, Vec<String>)> {
     let (mut toolpaths, mut warnings) = build_toolpaths_cancellable(document, cancel)?;
-    order_by_operation(&mut toolpaths, document);
+    order_by_operation(&mut toolpaths, document, options.cuts_last);
     if options.assisted_ordering {
         if cancel() {
             return Err(cancelled());
@@ -2716,7 +2742,7 @@ fn stream_job<W: Write>(
             }
         }
     }
-    let operation_order = ordered_operation_ids(document);
+    let operation_order = ordered_operation_ids(document, options.cuts_last);
     items.sort_by_key(|item| {
         let operation = match item {
             JobItem::Toolpath(toolpath) => toolpath.operation_id.as_deref(),
@@ -3043,7 +3069,7 @@ mod tests {
             engrave.depends_on = vec!["cut".to_string()];
         }
         assert_eq!(
-            ordered_operation_ids(&document),
+            ordered_operation_ids(&document, false),
             vec!["cut".to_string(), "engrave".to_string()]
         );
         let options = JobOptions {
@@ -3684,7 +3710,7 @@ mod tests {
         let document = two_operation_document();
         let (mut toolpaths, _) = build_toolpaths(&document);
         assert_eq!(toolpaths[0].name, "engrave");
-        order_by_operation(&mut toolpaths, &document);
+        order_by_operation(&mut toolpaths, &document, false);
         assert_eq!(toolpaths[0].name, "cut");
         assert_eq!(toolpaths[0].operation_id.as_deref(), Some("cut"));
         assert_eq!(toolpaths[1].name, "engrave");
@@ -3725,7 +3751,7 @@ mod tests {
         loose.transform = crate::geometry::Transform2::translate(40.0, 0.0);
         document.add_object(loose);
         let (mut toolpaths, _) = build_toolpaths(&document);
-        order_by_operation(&mut toolpaths, &document);
+        order_by_operation(&mut toolpaths, &document, false);
         assert_eq!(toolpaths.last().unwrap().name, "loose");
         assert!(toolpaths.last().unwrap().operation_id.is_none());
     }
@@ -5443,6 +5469,77 @@ mod kerf_direction_tests {
         assert!(
             on_warnings.iter().any(|w| w.contains("Remove overlaps")),
             "{on_warnings:?}"
+        );
+    }
+
+    #[test]
+    fn cuts_last_orders_outline_cutting_after_engraving() {
+        let mut document = Document::default();
+        let layer_id = document.layers[0].id.clone();
+        document.operations.push(Operation {
+            id: "cut".to_string(),
+            name: "Cut".to_string(),
+            op_type: OperationType::OutlineCutting,
+            params: OperationParams {
+                speed: 500.0,
+                power: 80.0,
+                ..OperationParams::default()
+            },
+            enabled: true,
+            depends_on: Vec::new(),
+            sub_layers: Vec::new(),
+        });
+        document.operations.push(Operation {
+            id: "engrave".to_string(),
+            name: "Engrave".to_string(),
+            op_type: OperationType::LineEngraving,
+            params: OperationParams {
+                speed: 3000.0,
+                power: 15.0,
+                ..OperationParams::default()
+            },
+            enabled: true,
+            depends_on: Vec::new(),
+            sub_layers: Vec::new(),
+        });
+        let mut cut_obj = Object::new(
+            layer_id.clone(),
+            Shape::Rect {
+                width: 10.0,
+                height: 10.0,
+                corner_radius: 0.0,
+            },
+        );
+        cut_obj.name = "cut-obj".to_string();
+        cut_obj.operation_id = Some("cut".to_string());
+        let mut engrave_obj = Object::new(
+            layer_id,
+            Shape::Rect {
+                width: 5.0,
+                height: 5.0,
+                corner_radius: 0.0,
+            },
+        );
+        engrave_obj.name = "engrave-obj".to_string();
+        engrave_obj.operation_id = Some("engrave".to_string());
+        document.add_object(cut_obj);
+        document.add_object(engrave_obj);
+
+        let (text, report) = render_job(
+            &document,
+            &JobOptions {
+                assisted_ordering: false,
+                cuts_last: true,
+                ..JobOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(report.paths, 2);
+        let engrave = text.find("F3000 S150").expect("engrave feed");
+        let cut = text.find("F500 S800").expect("cut feed");
+        assert!(
+            engrave < cut,
+            "engraving should run before cut when cuts_last is enabled"
         );
     }
 

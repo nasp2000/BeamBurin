@@ -409,6 +409,9 @@ pub struct ExportPreset {
     /// Remove collinear overlapping cut stretches in the same operation/power.
     #[serde(default)]
     pub remove_overlaps: bool,
+    /// Run outline-cutting operations after engraving/fill operations.
+    #[serde(default)]
+    pub cuts_last: bool,
 }
 
 /// Largest number of saved export presets.
@@ -1083,6 +1086,7 @@ mod tests {
             assisted_ordering: true,
             offset_to_origin: false,
             remove_overlaps: false,
+            cuts_last: false,
         }
     }
 

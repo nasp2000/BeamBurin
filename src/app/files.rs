@@ -433,6 +433,7 @@ impl BeamBurinApp {
         let travel_speed_mm_min = self.gcode_travel_speed_mm_min;
         let assisted_ordering = self.gcode_assisted_ordering;
         let remove_overlaps = self.gcode_remove_overlaps;
+        let cuts_last = self.gcode_cuts_last;
         let allow_outside_page = if matches!(
             mode,
             FileMode::ExportSvg
@@ -472,6 +473,7 @@ impl BeamBurinApp {
                 travel_speed_mm_min,
                 assisted_ordering,
                 remove_overlaps,
+                cuts_last,
             )))
         }));
         self.status = "Exporting...".to_string();

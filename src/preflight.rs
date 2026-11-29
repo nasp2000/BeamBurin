@@ -203,7 +203,7 @@ fn check_operations(document: &Document, report: &mut Report) {
             );
         }
     }
-    let ordered = crate::gcode::job::ordered_operation_ids(document).len();
+    let ordered = crate::gcode::job::ordered_operation_ids(document, false).len();
     let enabled = document
         .operations
         .iter()
