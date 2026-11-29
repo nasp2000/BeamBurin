@@ -5410,24 +5410,18 @@ mod kerf_direction_tests {
         let layer_id = document.layers[0].id.clone();
         // Two horizontal 20mm segments overlapping by 10mm on same operation/power.
         for (name, start_x) in [("A", 0.0), ("B", 10.0)] {
-            let mut object = Object::new(
-                layer_id.clone(),
-                Shape::Path {
-                    nodes: vec![
-                        crate::geometry::path::Node {
-                            point: Point2::new(start_x, 0.0),
-                            handle_in: None,
-                            handle_out: None,
-                        },
-                        crate::geometry::path::Node {
-                            point: Point2::new(start_x + 20.0, 0.0),
-                            handle_in: None,
-                            handle_out: None,
-                        },
-                    ],
-                    closed: false,
-                },
-            );
+            let mut path = crate::geometry::path::Path::new(false);
+            path.nodes.push(crate::geometry::path::Node {
+                point: Point2::new(start_x, 0.0),
+                handle_in: None,
+                handle_out: None,
+            });
+            path.nodes.push(crate::geometry::path::Node {
+                point: Point2::new(start_x + 20.0, 0.0),
+                handle_in: None,
+                handle_out: None,
+            });
+            let mut object = Object::new(layer_id.clone(), Shape::Path(path));
             object.name = name.to_string();
             object.operation_id = Some(operation.id.clone());
             document.add_object(object);
@@ -5468,7 +5462,7 @@ mod kerf_direction_tests {
         document.operations.push(Operation {
             id: "op-b".to_string(),
             name: "B".to_string(),
-            op_type: OperationType::Cut,
+            op_type: OperationType::Line,
             params: OperationParams {
                 speed: 1000.0,
                 power: 80.0,
@@ -5479,24 +5473,18 @@ mod kerf_direction_tests {
             sub_layers: Vec::new(),
         });
         let layer_id = document.layers[0].id.clone();
-        let mut a = Object::new(
-            layer_id.clone(),
-            Shape::Path {
-                nodes: vec![
-                    crate::geometry::path::Node {
-                        point: Point2::new(0.0, 0.0),
-                        handle_in: None,
-                        handle_out: None,
-                    },
-                    crate::geometry::path::Node {
-                        point: Point2::new(20.0, 0.0),
-                        handle_in: None,
-                        handle_out: None,
-                    },
-                ],
-                closed: false,
-            },
-        );
+        let mut path = crate::geometry::path::Path::new(false);
+        path.nodes.push(crate::geometry::path::Node {
+            point: Point2::new(0.0, 0.0),
+            handle_in: None,
+            handle_out: None,
+        });
+        path.nodes.push(crate::geometry::path::Node {
+            point: Point2::new(20.0, 0.0),
+            handle_in: None,
+            handle_out: None,
+        });
+        let mut a = Object::new(layer_id.clone(), Shape::Path(path));
         a.operation_id = Some(op_a);
         let mut b = a.clone();
         b.id = "obj-b".to_string();
