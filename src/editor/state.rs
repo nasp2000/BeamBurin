@@ -5658,37 +5658,36 @@ mod tests {
 
     #[test]
     fn fillet_selection_rounds_rectangle_and_rejects_large_radius() {
-        let mut editor = editor();
-        let rect = editor
+        let mut ed = editor();
+        let rect = ed
             .add_rectangle(Point2::new(0.0, 0.0), Point2::new(20.0, 10.0))
             .unwrap();
-        editor.selection.clear();
-        editor.selection.add(rect.clone());
-        let changed = editor.fillet_selection(2.0).unwrap();
+        ed.selection.clear();
+        ed.selection.add(rect.clone());
+        let changed = ed.fillet_selection(2.0).unwrap();
         assert_eq!(changed, 1);
-        let obj = editor.document.object(&rect).unwrap();
+        let obj = ed.document.object(&rect).unwrap();
         assert!(matches!(obj.shape, Shape::Path(_)));
         let (min, max) = obj.bounds().unwrap();
         assert!((min.x - 0.0).abs() < 1e-6);
         assert!((max.x - 20.0).abs() < 1e-6);
         assert!((min.y - 0.0).abs() < 1e-6);
         assert!((max.y - 10.0).abs() < 1e-6);
-        assert!(editor.undo().is_some());
+        assert!(ed.undo().is_some());
 
-        let mut editor2 = editor();
-        let rect2 = editor2
+        let mut ed2 = editor();
+        let rect2 = ed2
             .add_rectangle(Point2::new(0.0, 0.0), Point2::new(20.0, 10.0))
             .unwrap();
-        editor2.selection.clear();
-        editor2.selection.add(rect2);
-        let err = editor2.fillet_selection(6.0).unwrap_err();
+        ed2.selection.clear();
+        ed2.selection.add(rect2);
+        let err = ed2.fillet_selection(6.0).unwrap_err();
         assert!(err.contains("larger than a side"));
     }
 
     #[test]
     fn fillet_selection_rounds_internal_corner() {
-        let mut editor = editor();
-        // L shape polyline: has an internal (concave) corner
+        let mut ed = editor();
         let path = crate::geometry::Path::from_points(
             &[
                 (0.0, 0.0),
@@ -5700,19 +5699,22 @@ mod tests {
             ],
             true,
         );
-        let obj = editor.add_path(path).unwrap();
-        editor.selection.clear();
-        editor.selection.add(obj.clone());
-        let changed = editor.fillet_selection(1.0).unwrap();
+        let layer = ed.active_layer_id.clone();
+        let obj = ed
+            .document
+            .add_object(Object::new(layer, Shape::Path(path)));
+        ed.selection.clear();
+        ed.selection.add(obj.clone());
+        let changed = ed.fillet_selection(1.0).unwrap();
         assert_eq!(changed, 1);
-        let shape = &editor.document.object(&obj).unwrap().shape;
+        let shape = &ed.document.object(&obj).unwrap().shape;
         let Shape::Path(p) = shape else {
             panic!("expected path")
         };
         assert!(
             p.segments
                 .iter()
-                .any(|s| matches!(s, crate::geometry::Segment::Cubic(_)))
+                .any(|s| matches!(s, crate::geometry::path::Segment::Cubic(_)))
         );
     }
 
