@@ -5703,11 +5703,12 @@ mod tests {
         let obj = ed
             .document
             .add_object(Object::new(layer, Shape::Path(path)));
+        let obj_id = obj.id.clone();
         ed.selection.clear();
-        ed.selection.add(obj.clone());
+        ed.selection.add(obj_id.clone());
         let changed = ed.fillet_selection(1.0).unwrap();
         assert_eq!(changed, 1);
-        let shape = &ed.document.object(&obj).unwrap().shape;
+        let shape = &ed.document.object(&obj_id).unwrap().shape;
         let Shape::Path(p) = shape else {
             panic!("expected path")
         };
