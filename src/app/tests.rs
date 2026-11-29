@@ -7104,11 +7104,12 @@ fn node_edit_toolbar_exposes_existing_node_operations() {
         "Exit nodes",
     ] {
         assert!(
-            harness.query_by_label(label).is_some(),
+            !harness.query_all_by_label(label).is_empty(),
             "missing node toolbar control {label}"
         );
     }
 
+    // "Exit nodes" is unique to the contextual toolbar.
     harness.get_by_label("Exit nodes").click_accesskit();
     harness.run();
     assert!(
