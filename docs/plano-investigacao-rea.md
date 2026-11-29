@@ -345,7 +345,7 @@ Números medidos:
 | G-23 | Mover para as oito âncoras da página | **implementado no âmbito observável**: 8 âncoras (cantos/lados) com margem; núcleo+MCP+testes de coordenadas |
 | G-24 | Eliminar formas duplicadas na UI | **implementado no âmbito observável**: relatório de duplicadas com pré-visualização e ação “Remove duplicates” (chama remoção existente) com undo; teste de UI |
 | G-25 | *Fillet* de cantos | **implementado no âmbito observável**: fillet de todos os cantos em retângulos/polilinhas (inclui internos) com raio; raio maior que lado rejeitado; MCP+testes geométricos |
-| G-26 | Editar e achatar array paramétrico | ausente |
+| G-26 | Editar e achatar array paramétrico | **implementado no âmbito observável**: editar parâmetros (update/edit_array) e achatar para formas individuais (flatten_array) com UI/MCP; teste cobre edição e flatten com contagem |
 | G-27 | *Pass-through* de imagem | ausente |
 | G-28 | *Dot mode* vetorial, distinto da perfuração | ausente |
 | G-29 | *Bundles* de configuração (preferências + bibliotecas) | ausente |
@@ -378,7 +378,7 @@ de runtime (F3); até lá ficam como desconhecidos e não se inventam.
 | ID | §8 dizia | Estado medido |
 |---|---|---|
 | G-22 | ausente | **presente** — espelhar sobre uma linha existe, com menu e testes |
-| G-26 | ausente | **presente** — editar e achatar array existem, com menu |
+| G-26 | ausente | **presente/confirmado** — editar e achatar array existem com UI/MCP; teste G-26 cobre edição+flatten+contagem |
 | G-19 | ausente | **implementado no âmbito observável** — crop retangular e crop por caminho (aplicar, remover, achatar) com undo; teste de pixels |
 | G-20 | ausente | **parcial** — converter em caminho existe; faltam bitmap e corte |
 | G-02 | ausente | **parcial** — um só campo de potência, etiquetado como máximo |

@@ -400,6 +400,24 @@ mod tests {
     }
 
     #[test]
+    fn edit_array_params_and_flatten_to_individual_shapes() {
+        let (mut editor, _) = editor_with_rect();
+        let id = editor.create_array(grid(2, 2, 5.0), &[]).unwrap();
+        assert_eq!(editor.document.objects.len(), 4);
+        // Edit parameters: 2x2 -> 3x2 gives 6 cells total.
+        let copies = editor.update_array(&id, grid(3, 2, 5.0)).unwrap();
+        assert_eq!(copies, 5);
+        assert_eq!(editor.document.objects.len(), 6);
+        assert_eq!(editor.document.array_members(&id).len(), 6);
+        // Flatten: removes array spec, keeps shapes as individuals.
+        let flattened = editor.flatten_array(&id).unwrap();
+        assert_eq!(flattened, 6);
+        assert_eq!(editor.document.arrays.len(), 0);
+        assert_eq!(editor.document.objects.len(), 6);
+        assert!(editor.document.objects.iter().all(|o| o.array_id.is_none()));
+    }
+
+    #[test]
     fn deleting_an_array_deletes_every_member_in_one_step() {
         let (mut editor, _) = editor_with_rect();
         let id = editor.create_array(grid(2, 2, 5.0), &[]).unwrap();
