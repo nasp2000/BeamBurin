@@ -59,7 +59,7 @@ que já se sabe que faltam e servem para dimensionar os lotes.
 
 | ID | Área | O que a referência tem | Estado no BeamBurin | Onde investigar |
 |---|---|---|---|---|
-| G-01 | Contornos fechados | **Sobrecorte (%)**: na última passagem, continua a cortar para além do ponto final | Ausente: `grep overcut src/` = 0 | REA estático (campo no diálogo de operação) + runtime para medir a fórmula |
+| G-01 | Contornos fechados | **Sobrecorte (%)**: na última passagem, continua a cortar para além do ponto final | **Implementado no âmbito observável**: `overcut` em mm ou %, emitido uma só vez depois das passagens; 0 reproduz o G-code atual; negativo recusado; teste mede a extensão a partir do ponto de fecho | REA estático (campo no diálogo de operação) + runtime para medir a fórmula |
 | G-02 | Potência | **Potência mínima e máxima** com limitação por operação | Ausente: `min_power`/`max_power` = 0; só `power` e `constant_power` | REA + runtime no worker (ver quantização de S) |
 | G-03 | Corte | **Modo de perfuração**: alterna cortar/não cortar (corte tracejado) | **Implementado no âmbito observável**: `perforation` com comprimento/intervalo por operação, traços ancorados no início, tabs com precedência e padrão maior que o contorno vira um traço com aviso; UI/MCP/persistência e testes de traços | REA (parâmetros) + runtime (espaçamento real no G-code) |
 | G-04 | Ordem | **Prioridade por objeto** («desenhar este objeto primeiro») e diálogo de **otimização de corte** (ordem, ida e volta, viagens) | **Parcial/implementado no âmbito observável**: opções de trabalho expostas (velocidade de deslocação, ordenação assistida, deslocar para origem, origem, remover sobreposições) em UI/MCP/preset; remoção de sobreposições corta troços colineares cobertos uma só vez por operação/potência. Prioridade por objeto e «por direção» ficam para observação de runtime (sem semântica inventada). | REA + runtime (comparar ordem de saída em desenho de teste) |
@@ -492,6 +492,9 @@ em `append_contour` sobre o perímetro já com kerf, guardada em
 `the_overcut_tail_stops_at_the_first_tab_gap`,
 `an_open_path_has_no_overcut`,
 `a_zero_overcut_keeps_the_job_byte_for_byte`.
+O teste do quadrado de 10 mm mede a cauda a partir do ponto de fecho (0 mm)
+até ao ponto final (2 mm), além de verificar o comprimento total; a UI expõe o
+valor e o seletor de unidade, com guarda em `src/app/tests.rs`.
 
 **G-02 implementado.** `OperationParams.min_power: Option<f64>` (omissão
 `None`) define o piso da gama em percentagem; o raster em cinzentos mapeia o

@@ -3459,7 +3459,12 @@ mod tests {
         assert_eq!(tail.len(), 2, "{tail:?}");
         assert_eq!(tail[0].kind, MoveKind::Travel);
         assert_eq!(tail[1].kind, MoveKind::Cut);
-        // The square starts at the origin and runs along +X first.
+        // The square closes at the origin and runs along +X first: measure
+        // the tail from that closing point, not just its endpoint.
+        assert!(tail[0].x.abs() < 1e-9 && tail[0].y.abs() < 1e-9);
+        let extension =
+            Point2::new(tail[0].x, tail[0].y).distance(Point2::new(tail[1].x, tail[1].y));
+        assert!((extension - 2.0).abs() < 1e-9, "{extension}");
         assert!((tail[1].x - 2.0).abs() < 1e-9 && tail[1].y.abs() < 1e-9);
     }
 

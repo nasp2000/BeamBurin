@@ -7207,3 +7207,13 @@ fn g03_perforation_controls_are_present_in_operations_ui() {
     assert!(source.contains("Perforation length (mm)"));
     assert!(source.contains("Perforation gap (mm)"));
 }
+
+#[test]
+fn g01_overcut_controls_are_present_in_operations_ui() {
+    // G-01: the cut window must expose the value and its unit selector.
+    let source = include_str!("dialogs_operations.rs");
+    assert!(source.contains("&mut operation.params.overcut"));
+    assert!(source.contains("&mut operation.params.overcut_unit"));
+    assert!(source.contains("OvercutUnit::all()"));
+    assert!(source.contains("Continue past the closing point"));
+}
