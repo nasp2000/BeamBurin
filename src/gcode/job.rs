@@ -946,11 +946,11 @@ impl RasterJob {
             while x_mm < self.width_mm + 1e-9 {
                 let column = (x_mm / pixel_x).floor();
                 let row = ((self.height_mm - y_mm) / pixel_y).floor();
-                if column >= 0.0
-                    && row >= 0.0
-                    && (column as usize) < self.bitmap.width
-                    && (row as usize) < self.bitmap.height
-                {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let col_ok = column >= 0.0 && (column as usize) < self.bitmap.width;
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let row_ok = row >= 0.0 && (row as usize) < self.bitmap.height;
+                if col_ok && row_ok {
                     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                     let col = column as usize;
                     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
