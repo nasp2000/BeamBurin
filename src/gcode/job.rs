@@ -3568,7 +3568,7 @@ mod tests {
     #[test]
     fn fill_angle_increment_emits_pass_angles() {
         let document = fill_document(OperationParams {
-            line_interval_mm: 10.0,
+            line_interval_mm: 1.0,
             fill_angle_degrees: 0.0,
             fill_angle_increment_degrees: 45.0,
             fill_pass_count: 3,
