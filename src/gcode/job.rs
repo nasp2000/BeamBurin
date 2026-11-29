@@ -2350,8 +2350,7 @@ pub fn remove_collinear_overlaps(toolpaths: &mut [Toolpath]) -> f64 {
                 let b = to_point(s1);
                 let need_travel = out
                     .last()
-                    .map(|m| (m.x - a.0).hypot(m.y - a.1) > 1e-6)
-                    .unwrap_or(true);
+                    .is_none_or(|m| (m.x - a.0).hypot(m.y - a.1) > 1e-6);
                 if need_travel {
                     out.push(crate::gcode::toolpath::Move {
                         kind: MoveKind::Travel,
@@ -2368,34 +2367,18 @@ pub fn remove_collinear_overlaps(toolpaths: &mut [Toolpath]) -> f64 {
                 });
                 emitted_any = true;
             }
-            if !emitted_any {
-                // Fully covered; ensure position ends at segment end.
-                let at_end = out
-                    .last()
-                    .map(|m| (m.x - mv.x).hypot(m.y - mv.y) <= 1e-6)
-                    .unwrap_or(false);
-                if !at_end {
-                    out.push(crate::gcode::toolpath::Move {
-                        kind: MoveKind::Travel,
-                        x: mv.x,
-                        y: mv.y,
-                        power: None,
-                    });
-                }
-            } else {
-                let at_end = out
-                    .last()
-                    .map(|m| (m.x - mv.x).hypot(m.y - mv.y) <= 1e-6)
-                    .unwrap_or(false);
-                if !at_end {
-                    out.push(crate::gcode::toolpath::Move {
-                        kind: MoveKind::Travel,
-                        x: mv.x,
-                        y: mv.y,
-                        power: None,
-                    });
-                }
+            let at_end = out
+                .last()
+                .is_some_and(|m| (m.x - mv.x).hypot(m.y - mv.y) <= 1e-6);
+            if !at_end {
+                out.push(crate::gcode::toolpath::Move {
+                    kind: MoveKind::Travel,
+                    x: mv.x,
+                    y: mv.y,
+                    power: None,
+                });
             }
+            let _ = emitted_any;
             pos = Some((mv.x, mv.y));
         }
         toolpath.moves = out;
