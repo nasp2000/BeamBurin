@@ -7104,7 +7104,7 @@ fn node_edit_toolbar_exposes_existing_node_operations() {
         "Exit nodes",
     ] {
         assert!(
-            !harness.query_all_by_label(label).is_empty(),
+            harness.query_all_by_label(label).count() > 0,
             "missing node toolbar control {label}"
         );
     }
