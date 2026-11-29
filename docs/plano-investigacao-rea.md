@@ -350,7 +350,7 @@ Números medidos:
 | G-28 | *Dot mode* vetorial, distinto da perfuração | **implementado no âmbito observável** — dot mode imagem com espaçamento/tamanho, potência por nível em cinzentos, UI/MCP/preset, teste conta pontos e regressão desligado |
 | G-29 | *Bundles* de configuração (preferências + bibliotecas) | **implementado no âmbito observável** | Pacote versionado com preferências e bibliotecas (perfis, biblioteca de arte, máquinas), validação completa, round-trip guardar/carregar e ficheiro corrompido rejeitado com erro legível; UI (Importar/Exportar bundle) e MCP (`export_config_bundle`/`import_config_bundle`); teste cobre round-trip e corrompido |
 | G-30 | Destacar formas da camada (*flash*) | **implementado no âmbito observável**: checkbox «Flash layer» no painel de camadas liga um contorno temporário das formas visíveis da camada ativa; passada de desenho só sobrepõe a cena, sem tocar no documento nem na história; teste de estado cobre ligar/desligar, filtro de camada/objetos ocultos e ausência de mutação |
-| G-31 | Mover a seleção em conjunto (H/V) | ausente |
+| G-31 | Mover a seleção em conjunto (H/V) | **implementado no âmbito observável**: `move_selection_together` desloca todas as formas móveis selecionadas no mesmo eixo e distância, preservando as distâncias relativas; um passo de undo; MCP `move_selection_together`; testes de coordenadas em H/V, de distâncias relativas e de recusa sem mutação |
 
 Prioridade para F2: os P0 de §2 (G-01 a G-04) mais **G-17, G-18** e
 **G-27**, que mudam o resultado do corte e da imagem; G-25 a G-31 são
@@ -420,7 +420,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 | G-25 | *Fillet* de cantos | **implementado no âmbito observável** | Arredondar cantos com raio, incluindo internos; raio maior que o lado é rejeitado; MCP+testes geométricos |
 | G-29 | *Bundles* de configuração | ausente | Pacote com preferências e bibliotecas, com versão e validação; round-trip e ficheiro corrompido testados |
 | G-30 | Destacar formas da camada | **implementado no âmbito observável** | Destaque temporário das formas visíveis da camada ativa pela checkbox do painel de camadas; nunca altera o documento, a história ou a gravação; teste de estado cobre ligar/desligar, sem mutação, e teste de desenho cobre só a camada ativa |
-| G-31 | Mover a seleção em conjunto | ausente | Mover em H ou V mantendo distâncias relativas; teste de coordenadas |
+| G-31 | Mover a seleção em conjunto | **implementado no âmbito observável** | Mover em H ou V por distância com sinal, com o mesmo deslocamento em todos os objetos móveis; distâncias relativas inalteradas; um passo de undo; MCP; testes de coordenadas nos dois eixos e de recusa (vazio/zero/não finito/bloqueado) sem mutação |
 
 ### Ordem de implementação (F5)
 
@@ -430,7 +430,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 2. **Lote B — ordem e imagem**: G-04, G-18, G-27, G-28 (G-27 fechado por formato; G-28 implementado).
 3. **Lote C — desenho**: G-05, G-06, G-07, G-09, G-10.
 4. **Lote D — objetos**: G-19, G-20, G-21, G-23, G-25.
-5. **Lote E — acabamento**: G-11, G-24, G-29, G-30 (implementado), G-31.
+5. **Lote E — acabamento**: G-11, G-24, G-29, G-30, G-31 (implementado).
 
 Cada lote entrega lógica, UI, persistência, erros e testes, e atualiza o
 `PLAN.md` §33 no mesmo commit.

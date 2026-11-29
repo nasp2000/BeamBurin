@@ -1637,6 +1637,27 @@ impl McpServer {
                 let moved = self.editor.move_selection_to_page_anchor(anchor, margin_mm);
                 Ok(json!({"moved": moved, "anchor": anchor_name, "margin_mm": margin_mm}))
             }
+            "move_selection_together" => {
+                self.select_scope(arguments)?;
+                let axis_name = string(arguments, "axis").ok_or_else(|| missing("axis"))?;
+                let axis = match axis_name.as_str() {
+                    "horizontal" | "h" => crate::editor::alignment::MoveAxis::Horizontal,
+                    "vertical" | "v" => crate::editor::alignment::MoveAxis::Vertical,
+                    _ => {
+                        return Err(BeamError::InvalidInput(format!(
+                            "unknown axis: {axis_name}"
+                        )));
+                    }
+                };
+                let distance_mm =
+                    number(arguments, "distance_mm").ok_or_else(|| missing("distance_mm"))?;
+                let moved = self.editor.move_selection_together(axis, distance_mm);
+                Ok(json!({
+                    "moved": moved,
+                    "axis": axis_name,
+                    "distance_mm": distance_mm
+                }))
+            }
             "set_start_point" => {
                 let id = string(arguments, "id").ok_or_else(|| missing("id"))?;
                 let x = number(arguments, "x").ok_or_else(|| missing("x"))?;
@@ -2965,6 +2986,15 @@ fn tool_definitions() -> Vec<Value> {
             }, "required": ["anchor"]}),
         ),
         tool_with(
+            "move_selection_together",
+            "Move the selection as a group horizontally or vertically by a signed distance in mm, keeping relative distances.",
+            json!({"type": "object", "properties": {
+                "ids": {"type": "array", "items": {"type": "string"}},
+                "axis": {"type": "string", "enum": ["horizontal","vertical","h","v"]},
+                "distance_mm": {"type": "number"}
+            }, "required": ["axis", "distance_mm"]}),
+        ),
+        tool_with(
             "mirror_across_line",
             "Mirror the selected shapes across a line given by two points.",
             json!({"type": "object", "properties": {
@@ -4277,6 +4307,71 @@ mod tests {
         assert!(report["job"]["travel_mm"].as_f64().unwrap() >= 0.0);
         assert_eq!(server.editor.document, before);
         assert_eq!(server.editor.history.undo_len(), history);
+    }
+
+    #[test]
+    fn move_selection_together_through_tools_keeps_spacing() {
+        let mut server = McpServer::new();
+        call(
+            &mut server,
+            "add_rectangle",
+            json!({"x": 10.0, "y": 10.0, "width": 10.0, "height": 5.0}),
+        );
+        call(
+            &mut server,
+            "add_rectangle",
+            json!({"x": 40.0, "y": 30.0, "width": 10.0, "height": 5.0}),
+        );
+        let ids: Vec<String> = server
+            .editor
+            .document
+            .objects
+            .iter()
+            .map(|object| object.id.clone())
+            .collect();
+        let before: Vec<(f64, f64)> = server
+            .editor
+            .document
+            .objects
+            .iter()
+            .map(|object| {
+                let (min, _) = object.bounds().unwrap();
+                (min.x, min.y)
+            })
+            .collect();
+        let history = server.editor.history.undo_len();
+        let gap = (before[1].0 - before[0].0, before[1].1 - before[0].1);
+
+        let moved = call(
+            &mut server,
+            "move_selection_together",
+            json!({"ids": ids.clone(), "axis": "h", "distance_mm": 7.5}),
+        );
+        assert!(moved["result"]["moved"].as_bool().unwrap());
+        assert_eq!(moved["result"]["undo_label"], "Move selection together");
+        assert_eq!(server.editor.history.undo_len(), history + 1);
+
+        let after: Vec<(f64, f64)> = ids
+            .iter()
+            .map(|id| {
+                let (min, _) = server.editor.document.object(id).unwrap().bounds().unwrap();
+                (min.x, min.y)
+            })
+            .collect();
+        for (previous, current) in before.iter().zip(&after) {
+            assert!((current.0 - (previous.0 + 7.5)).abs() < 1e-9);
+            assert!((current.1 - previous.1).abs() < 1e-9);
+        }
+        assert!((after[1].0 - after[0].0 - gap.0).abs() < 1e-9);
+        assert!((after[1].1 - after[0].1 - gap.1).abs() < 1e-9);
+
+        let bad = call(
+            &mut server,
+            "move_selection_together",
+            json!({"ids": ids, "axis": "sideways", "distance_mm": 1.0}),
+        );
+        assert!(bad.get("error").is_some());
+        assert_eq!(server.editor.history.undo_len(), history + 1);
     }
 
     #[test]

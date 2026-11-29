@@ -2753,6 +2753,54 @@ impl EditorState {
         true
     }
 
+    /// Move the whole selection along one axis by `distance_mm`.
+    ///
+    /// Every movable selected object receives the same offset, so the relative
+    /// distances inside the selection are unchanged. A negative distance moves
+    /// towards the page origin. Records one undo step; returns `false` for an
+    /// empty selection, a zero/non-finite distance or no movable objects.
+    pub fn move_selection_together(
+        &mut self,
+        axis: super::alignment::MoveAxis,
+        distance_mm: f64,
+    ) -> bool {
+        use super::alignment::MoveAxis;
+        if !distance_mm.is_finite() || distance_mm.abs() < 1e-9 {
+            return false;
+        }
+        let ids = self.selection.ids().to_vec();
+        if ids.is_empty() {
+            return false;
+        }
+        let movable: Vec<String> = ids
+            .into_iter()
+            .filter(|id| {
+                self.document.object(id).is_some_and(|object| {
+                    !object.locked
+                        && object.visible
+                        && !self
+                            .document
+                            .layer(&object.layer_id)
+                            .is_some_and(|layer| layer.locked)
+                })
+            })
+            .collect();
+        if movable.is_empty() {
+            return false;
+        }
+        let (dx, dy) = match axis {
+            MoveAxis::Horizontal => (distance_mm, 0.0),
+            MoveAxis::Vertical => (0.0, distance_mm),
+        };
+        self.record_action("Move selection together");
+        for id in movable {
+            if let Some(object) = self.document.object_mut(&id) {
+                object.translate(dx, dy);
+            }
+        }
+        true
+    }
+
     /// Apply a transform around the selection centre.
     fn transform_selection(&mut self, transform: Transform2, action: &str) -> bool {
         if self.selection.is_empty() {
@@ -5781,6 +5829,80 @@ mod tests {
         check(&mut editor, PageAnchor::MiddleLeft, 5.0, 40.0);
         check(&mut editor, PageAnchor::MiddleRight, 175.0, 40.0);
         assert!(editor.undo().is_some());
+    }
+
+    #[test]
+    fn move_selection_together_keeps_relative_distances() {
+        use super::super::alignment::MoveAxis;
+        let mut editor = editor();
+        let first = editor
+            .add_rectangle(Point2::new(10.0, 10.0), Point2::new(20.0, 20.0))
+            .unwrap();
+        let second = editor
+            .add_rectangle(Point2::new(50.0, 30.0), Point2::new(60.0, 40.0))
+            .unwrap();
+        editor.selection.clear();
+        editor.selection.add(first.clone());
+        editor.selection.add(second.clone());
+        let bounds =
+            |state: &EditorState, id: &str| state.document.object(id).unwrap().bounds().unwrap();
+        let (first_min, _) = bounds(&editor, &first);
+        let (second_min, _) = bounds(&editor, &second);
+        let gap = (second_min.x - first_min.x, second_min.y - first_min.y);
+        let undo_len = editor.history.undo_len();
+
+        assert!(editor.move_selection_together(MoveAxis::Horizontal, 12.5));
+        let (first_h, _) = bounds(&editor, &first);
+        let (second_h, _) = bounds(&editor, &second);
+        assert!((first_h.x - (first_min.x + 12.5)).abs() < 1e-9);
+        assert!((second_h.x - (second_min.x + 12.5)).abs() < 1e-9);
+        assert!((first_h.y - first_min.y).abs() < 1e-9);
+        assert!((second_h.y - second_min.y).abs() < 1e-9);
+        assert!((second_h.x - first_h.x - gap.0).abs() < 1e-9);
+        assert!((second_h.y - first_h.y - gap.1).abs() < 1e-9);
+
+        assert!(editor.move_selection_together(MoveAxis::Vertical, -4.0));
+        let (first_v, _) = bounds(&editor, &first);
+        let (second_v, _) = bounds(&editor, &second);
+        assert!((first_v.x - first_h.x).abs() < 1e-9);
+        assert!((second_v.x - second_h.x).abs() < 1e-9);
+        assert!((first_v.y - (first_h.y - 4.0)).abs() < 1e-9);
+        assert!((second_v.y - (second_h.y - 4.0)).abs() < 1e-9);
+        assert!((second_v.x - first_v.x - gap.0).abs() < 1e-9);
+        assert!((second_v.y - first_v.y - gap.1).abs() < 1e-9);
+        assert_eq!(editor.history.undo_len(), undo_len + 2);
+
+        assert_eq!(editor.undo().as_deref(), Some("Move selection together"));
+        assert_eq!(editor.undo().as_deref(), Some("Move selection together"));
+        let (first_undone, _) = bounds(&editor, &first);
+        let (second_undone, _) = bounds(&editor, &second);
+        assert!((first_undone.x - first_min.x).abs() < 1e-9);
+        assert!((first_undone.y - first_min.y).abs() < 1e-9);
+        assert!((second_undone.x - second_min.x).abs() < 1e-9);
+        assert!((second_undone.y - second_min.y).abs() < 1e-9);
+    }
+
+    #[test]
+    fn move_selection_together_rejects_invalid_requests_without_history() {
+        use super::super::alignment::MoveAxis;
+        let mut editor = editor();
+        let id = editor
+            .add_rectangle(Point2::new(10.0, 10.0), Point2::new(20.0, 20.0))
+            .unwrap();
+        editor.selection.clear();
+        editor.selection.add(id.clone());
+        editor.document.object_mut(&id).unwrap().locked = true;
+        let before = editor.document.clone();
+        let undo_len = editor.history.undo_len();
+
+        assert!(!editor.move_selection_together(MoveAxis::Horizontal, 0.0));
+        assert!(!editor.move_selection_together(MoveAxis::Vertical, f64::NAN));
+        assert!(!editor.move_selection_together(MoveAxis::Horizontal, f64::INFINITY));
+        assert!(!editor.move_selection_together(MoveAxis::Horizontal, 5.0));
+        editor.selection.clear();
+        assert!(!editor.move_selection_together(MoveAxis::Horizontal, 5.0));
+        assert_eq!(editor.document, before);
+        assert_eq!(editor.history.undo_len(), undo_len);
     }
 
     #[test]

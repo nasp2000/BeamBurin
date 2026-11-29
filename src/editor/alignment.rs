@@ -1,3 +1,10 @@
+/// Axis of a group move that keeps the distances between selected objects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoveAxis {
+    Horizontal,
+    Vertical,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AlignMode {
     Left,
