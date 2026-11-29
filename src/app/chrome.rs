@@ -1961,6 +1961,164 @@ impl BeamBurinApp {
         }
     }
 
+    /// Floating toolbar shown next to the selection while editing path nodes.
+    ///
+    /// It exposes the existing node operations in a contextual place, without
+    /// changing their semantics; the same actions remain available in menus and
+    /// the properties panel.
+    pub(super) fn node_edit_toolbar(&mut self, ctx: &egui::Context, modal: bool) {
+        if modal || !self.editor.is_editing_nodes() {
+            return;
+        }
+        let canvas = self.canvas_rect;
+        if !canvas.is_positive() {
+            return;
+        }
+        let selected: Vec<usize> = self.editor.node_selection.clone();
+        let points = self.editor.node_points();
+        let mut pos = if !selected.is_empty() {
+            let mut min_x = f32::INFINITY;
+            let mut min_y = f32::INFINITY;
+            let mut any = false;
+            for index in &selected {
+                if let Some(point) = points.get(*index) {
+                    let (sx, sy) = self.editor.canvas.doc_to_screen(point.x, point.y);
+                    min_x = min_x.min(canvas.min.x + sx as f32);
+                    min_y = min_y.min(canvas.min.y + sy as f32);
+                    any = true;
+                }
+            }
+            if any {
+                egui::pos2(min_x, min_y - 44.0)
+            } else {
+                egui::pos2(canvas.min.x + 12.0, canvas.min.y + 12.0)
+            }
+        } else if let Some((min, max)) = self.editor.selected_bounds() {
+            let mut min_x = f32::INFINITY;
+            let mut min_y = f32::INFINITY;
+            for (x, y) in [
+                (min.x, min.y),
+                (min.x, max.y),
+                (max.x, min.y),
+                (max.x, max.y),
+            ] {
+                let (sx, sy) = self.editor.canvas.doc_to_screen(x, y);
+                min_x = min_x.min(canvas.min.x + sx as f32);
+                min_y = min_y.min(canvas.min.y + sy as f32);
+            }
+            egui::pos2(min_x, min_y - 44.0)
+        } else {
+            egui::pos2(canvas.min.x + 12.0, canvas.min.y + 12.0)
+        };
+        pos.x = pos.x.clamp(canvas.min.x + 4.0, canvas.max.x - 260.0);
+        pos.y = pos.y.clamp(canvas.min.y + 4.0, canvas.max.y - 40.0);
+
+        let has_nodes = !selected.is_empty();
+        let one_node = selected.len() == 1;
+        let endpoint_selected = one_node
+            && self.editor.node_path().is_some_and(|path| {
+                !path.closed && (selected[0] == 0 || selected[0] == path.segments.len())
+            });
+        let can_open = one_node
+            && self
+                .editor
+                .node_path()
+                .is_some_and(|path| path.closed && path.segments.len() >= 2);
+        let can_split = one_node
+            && self
+                .editor
+                .node_path()
+                .is_some_and(|path| !path.closed && path.segments.len() >= 2);
+
+        egui::Area::new(egui::Id::new("node_edit_toolbar"))
+            .fixed_pos(pos)
+            .order(egui::Order::Foreground)
+            .interactable(!modal)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style())
+                    .inner_margin(egui::Margin::symmetric(6, 4))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new("Nodes").strong());
+                            ui.separator();
+                            if ui
+                                .add_enabled(has_nodes, egui::Button::new("Corner"))
+                                .on_hover_text("Convert selected nodes to corner points")
+                                .clicked()
+                            {
+                                self.editor.convert_selected_nodes(false);
+                            }
+                            if ui
+                                .add_enabled(has_nodes, egui::Button::new("Smooth"))
+                                .on_hover_text("Convert selected nodes to smooth curves")
+                                .clicked()
+                            {
+                                self.editor.convert_selected_nodes(true);
+                            }
+                            if ui
+                                .add_enabled(has_nodes, egui::Button::new("Delete node"))
+                                .on_hover_text("Delete selected nodes")
+                                .clicked()
+                            {
+                                let removed = self.editor.delete_selected_nodes();
+                                self.status = format!("Deleted {removed} node(s)");
+                            }
+                            if ui
+                                .add_enabled(has_nodes, egui::Button::new("Align handles"))
+                                .on_hover_text("Align handles of selected nodes into one line")
+                                .clicked()
+                            {
+                                let aligned = self.editor.align_selected_node_handles();
+                                self.status = format!("Aligned {aligned} node handle(s)");
+                            }
+                            if ui
+                                .add_enabled(can_open, egui::Button::new("Open path"))
+                                .on_hover_text("Open the closed path at the selected node")
+                                .clicked()
+                            {
+                                self.editor.open_path_at_selected_node();
+                            }
+                            if ui
+                                .add_enabled(can_split, egui::Button::new("Split node"))
+                                .on_hover_text("Split the open path at the selected node")
+                                .clicked()
+                                && self.editor.split_path_at_selected_node().is_some()
+                            {
+                                self.status = "Path split".to_string();
+                            }
+                            if ui
+                                .add_enabled(endpoint_selected, egui::Button::new("Extend path"))
+                                .on_hover_text("Add segments from the selected endpoint")
+                                .clicked()
+                            {
+                                match self.editor.start_path_extension() {
+                                    Ok(()) => {
+                                        self.status =
+                                            "Extend path: click to add segments, Esc to finish"
+                                                .to_string();
+                                    }
+                                    Err(error) => self.status = error,
+                                }
+                            }
+                            if ui
+                                .add(egui::Button::new("Simplify..."))
+                                .on_hover_text("Remove nodes within a tolerance")
+                                .clicked()
+                            {
+                                self.simplify_open = true;
+                            }
+                            if ui
+                                .add(egui::Button::new("Exit nodes"))
+                                .on_hover_text("Leave node editing")
+                                .clicked()
+                            {
+                                self.editor.end_node_edit();
+                            }
+                        });
+                    });
+            });
+    }
+
     pub(super) fn status_bar(&mut self, ui: &mut Ui) {
         egui::Panel::bottom("status_bar").show(ui, |ui| {
             ui.horizontal(|ui| {

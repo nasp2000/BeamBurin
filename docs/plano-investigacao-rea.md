@@ -74,7 +74,7 @@ que já se sabe que faltam e servem para dimensionar os lotes.
 | G-08 | Texto | **Wobble** (aspeto desenhado à mão) | **Implementado**: desvio determinístico por semente/comprimento de onda/amplitude; UI/MCP/editor; teste de reprodutibilidade | REA (parâmetros) |
 | G-09 | Gravação | **Comprimento da rampa** (subida/descida de potência) | **Implementado**: `ramp_length_mm` por operação; 0 desliga; writer escala S no início/fim de cada linha de corte; UI/MCP; teste de perfil S | REA + runtime (perfil de S no G-code) |
 | G-10 | Preenchimento | **Ângulo por passagem** além do cruzado | **Implementado**: ângulo, incremento e contagem de passagens por operação; cross-hatch compatível (2 passagens a 90°); UI/MCP; testes de ângulos emitidos | REA (diálogo de operação) |
-| G-11 | Nós | **Barra de edição de nós** contextual | Ausente (`node_toolbar` = 0); nós só por menu/painel | craft-anything native (captura da barra) |
+| G-11 | Nós | **Barra de edição de nós** contextual | Implementado no âmbito observável: toolbar flutuante contextual em edição de nós, com as operações de nó já existentes (canto/suave/apagar, alinhar pegas, abrir/dividir, estender, simplificar, sair) e teste de regressão; sem semântica nova | craft-anything native (captura da barra) |
 
 ### P2 — decidir antes de investigar
 
@@ -384,7 +384,7 @@ de runtime (F3); até lá ficam como desconhecidos e não se inventam.
 | G-02 | ausente | **parcial** — um só campo de potência, etiquetado como máximo |
 | G-04 | parcial | **parcial/implementado no âmbito observável** — opções de trabalho expostas; remoção de sobreposições por operação/potência; prioridade por objeto/«por direção» adiada à observação runtime |
 | G-24 | parcial | **parcial** — remoção existe no núcleo e no MCP; a UI só relata |
-| G-11 | ausente | **presente na função, ausente na forma** — as operações de nó existem; falta a barra contextual |
+| G-11 | ausente | **implementado no âmbito observável** — toolbar contextual de edição de nós expõe as operações de nó já existentes (sem semântica nova), com teste de regressão |
 
 G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 

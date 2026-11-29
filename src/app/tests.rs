@@ -7074,3 +7074,44 @@ fn tracing_a_blank_image_reports_and_keeps_the_dialog_open() {
     );
     assert_eq!(harness.state().editor.document.objects.len(), 1);
 }
+
+#[test]
+fn node_edit_toolbar_exposes_existing_node_operations() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let mut app = ui_test_app();
+    let layer = app.editor.active_layer_id.clone();
+    let path = crate::geometry::Path::from_points(&[(0.0, 0.0), (20.0, 0.0), (20.0, 10.0)], false);
+    let object = crate::document::Object::new(layer, crate::document::Shape::Path(path));
+    let id = object.id.clone();
+    app.editor.document.objects.push(object);
+    app.editor.selection.select_single(id.clone());
+    app.editor.begin_node_edit(&id).expect("enter node editing");
+
+    let mut harness = ui_harness(app);
+    harness.run();
+
+    for label in [
+        "Corner",
+        "Smooth",
+        "Delete node",
+        "Align handles",
+        "Open path",
+        "Split node",
+        "Extend path",
+        "Simplify...",
+        "Exit nodes",
+    ] {
+        assert!(
+            harness.query_by_label(label).is_some(),
+            "missing node toolbar control {label}"
+        );
+    }
+
+    harness.get_by_label("Exit nodes").click_accesskit();
+    harness.run();
+    assert!(
+        !harness.state().editor.is_editing_nodes(),
+        "exit button should leave node editing"
+    );
+}

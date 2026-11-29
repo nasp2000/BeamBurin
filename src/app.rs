@@ -2044,6 +2044,7 @@ impl BeamBurinApp {
             self.canvas(ui);
         });
         let ctx = ui.ctx().clone();
+        self.node_edit_toolbar(&ctx, modal);
         self.dialogs(&ctx);
         self.paint_toasts(&ctx);
         if self.quit_requested {
