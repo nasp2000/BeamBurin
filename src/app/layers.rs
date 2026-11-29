@@ -113,6 +113,18 @@ impl BeamBurinApp {
                             Err(error) => message = Some(error),
                         }
                     }
+                    if ui
+                        .checkbox(&mut self.editor.layer_flash, "Flash layer")
+                        .on_hover_text(crate::ui::icons::description("Flash layer"))
+                        .changed()
+                    {
+                        let count = self.editor.flashed_objects().len();
+                        self.status = if self.editor.layer_flash {
+                            format!("Flashing {count} shape(s) on the active layer")
+                        } else {
+                            "Layer flash off".to_string()
+                        };
+                    }
                     ui.weak("Right-click a row for cut settings");
                 });
 

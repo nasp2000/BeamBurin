@@ -239,6 +239,9 @@ pub struct EditorState {
     pub show_rulers: bool,
     /// Draw selection outlines and handles around selected objects.
     pub show_selection: bool,
+    /// Temporarily outline every visible shape on the active layer. View-only:
+    /// never written to the document or to the history.
+    pub layer_flash: bool,
     /// Colour used for selection outlines and handles.
     pub selection_color: String,
     /// Shape used for node handles.
@@ -297,6 +300,7 @@ impl EditorState {
             snap_tolerance_px: 8.0,
             show_rulers: true,
             show_selection: true,
+            layer_flash: false,
             selection_color: crate::theme::CANVAS_SELECTION.to_string(),
             handle_style: HandleStyle::Square,
             zoom_step: 1.25,
@@ -4150,6 +4154,26 @@ impl EditorState {
         self.document
             .layer(layer_id)
             .is_some_and(|layer| layer.locked)
+    }
+
+    /// Switch the temporary layer highlight on or off. Returns the new state.
+    /// No document change is recorded, so undo and redo are untouched.
+    pub fn toggle_layer_flash(&mut self) -> bool {
+        self.layer_flash = !self.layer_flash;
+        self.layer_flash
+    }
+
+    /// Visible shapes highlighted right now: those on the active layer, and
+    /// only while the flash is on. Hidden layers and hidden objects stay out.
+    pub fn flashed_objects(&self) -> Vec<&Object> {
+        if !self.layer_flash || !self.layer_visible(&self.active_layer_id) {
+            return Vec::new();
+        }
+        self.document
+            .objects_on_layer(&self.active_layer_id)
+            .into_iter()
+            .filter(|object| object.visible)
+            .collect()
     }
 
     /// Operation whose cut colour matches `colour`, if any.
@@ -9161,5 +9185,49 @@ mod tests {
         assert_eq!(editor.redo().as_deref(), Some("Move"));
         assert_eq!(editor.undo().as_deref(), Some("Move"));
         assert_eq!(editor.undo().as_deref(), Some("Draw Rectangle"));
+    }
+
+    #[test]
+    fn layer_flash_toggles_without_mutating_the_document() {
+        let mut editor = editor();
+        let active = editor.active_layer_id.clone();
+        let other = editor.document.add_layer("Other").id.clone();
+        let shown = editor
+            .add_rectangle(Point2::new(0.0, 0.0), Point2::new(10.0, 10.0))
+            .unwrap();
+        let hidden = editor
+            .add_rectangle(Point2::new(20.0, 0.0), Point2::new(30.0, 10.0))
+            .unwrap();
+        editor.document.object_mut(&hidden).unwrap().visible = false;
+        let mut on_other = Object::new(
+            other,
+            Shape::Rect {
+                width: 10.0,
+                height: 10.0,
+                corner_radius: 0.0,
+            },
+        );
+        on_other.transform = Transform2::translate(40.0, 0.0);
+        editor.document.add_object(on_other);
+
+        let before = editor.document.clone();
+        let undo_len = editor.history.undo_len();
+        let revision = editor.geometry_revision;
+        assert!(!editor.layer_flash);
+        assert!(editor.flashed_objects().is_empty());
+
+        assert!(editor.toggle_layer_flash());
+        assert!(editor.layer_flash);
+        let flashed = editor.flashed_objects();
+        assert_eq!(flashed.len(), 1);
+        assert_eq!(flashed[0].id, shown);
+        assert_eq!(flashed[0].layer_id, active);
+
+        assert!(!editor.toggle_layer_flash());
+        assert!(!editor.layer_flash);
+        assert!(editor.flashed_objects().is_empty());
+        assert_eq!(editor.document, before);
+        assert_eq!(editor.history.undo_len(), undo_len);
+        assert_eq!(editor.geometry_revision, revision);
     }
 }

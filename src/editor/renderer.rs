@@ -125,6 +125,7 @@ pub fn paint_canvas(
         let empty = ImageTextures::new();
         paint_objects(painter, rect, editor, theme, &empty);
     }
+    paint_layer_flash(painter, rect, editor);
     if let Some(toolpaths) = overlays.toolpaths {
         paint_toolpaths(painter, rect, editor, toolpaths, overlays.show_order);
     }
@@ -728,6 +729,18 @@ fn is_axis_aligned(transform: &crate::geometry::Transform2) -> bool {
     transform.b.abs() < 1e-9 && transform.c.abs() < 1e-9
 }
 
+/// Temporary highlight of the active layer's visible shapes. This is a paint
+/// pass only: it reads the document and never changes it.
+fn paint_layer_flash(painter: &Painter, rect: Rect, editor: &EditorState) {
+    if !editor.layer_flash {
+        return;
+    }
+    let stroke = Stroke::new(3.0, Color32::from_rgb(255, 196, 40));
+    for object in editor.flashed_objects() {
+        paint_path(painter, rect, editor, &object.world_path(), stroke);
+    }
+}
+
 fn paint_path(painter: &Painter, rect: Rect, editor: &EditorState, path: &Path, stroke: Stroke) {
     let points = path.flatten(0.15);
     if points.len() < 2 {
@@ -1026,5 +1039,55 @@ mod tests {
             "a selected object was repainted in the selection colour"
         );
         assert!(handles >= 8, "the selection handles are missing");
+    }
+
+    #[test]
+    fn layer_flash_outlines_only_visible_shapes_on_the_active_layer() {
+        let mut document = Document::default();
+        let active = document.layers[0].id.clone();
+        let other = document.add_layer("Other").id.clone();
+        for (layer, x, visible) in [
+            (active.clone(), 0.0, true),
+            (active.clone(), 40.0, false),
+            (other, 80.0, true),
+        ] {
+            let mut object = Object::new(
+                layer,
+                Shape::Rect {
+                    width: 20.0,
+                    height: 20.0,
+                    corner_radius: 0.0,
+                },
+            );
+            object.transform = Transform2::translate(x, 10.0);
+            object.visible = visible;
+            document.add_object(object);
+        }
+        let mut editor = EditorState::new(document);
+        editor.active_layer_id = active;
+
+        let flash_count = |editor: &EditorState| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0))),
+                ..egui::RawInput::default()
+            };
+            let mut output = egui::Context::default().run_ui(input, |ui| {
+                let rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0));
+                paint_layer_flash(ui.painter(), rect, &editor);
+            });
+            output.textures_delta.clear();
+            output
+                .shapes
+                .iter()
+                .filter(|clipped| {
+                    colour_of(&clipped.shape) == Some(Color32::from_rgb(255, 196, 40))
+                })
+                .count()
+        };
+
+        editor.layer_flash = true;
+        assert_eq!(flash_count(&editor), 1);
+        editor.layer_flash = false;
+        assert_eq!(flash_count(&editor), 0);
     }
 }

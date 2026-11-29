@@ -30,7 +30,7 @@ pub const TOPICS: &[Topic] = &[
     Topic {
         key: "layers",
         title: "Layers",
-        text: "Each row is a layer with visibility, lock, colour, cut entry and object count. The mode menu picks the cut entry shared by the layer; the arrows change the cutting order.",
+        text: "Each row is a layer with visibility, lock, colour, cut entry and object count. The mode menu picks the cut entry shared by the layer; the arrows change the cutting order. Flash layer outlines the active layer's visible shapes temporarily; it is a view setting and never changes the drawing.",
     },
     Topic {
         key: "cuts",

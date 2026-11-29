@@ -1602,6 +1602,10 @@ const TOOLTIPS: &[(&str, &str)] = &[
         "Show selection",
         "Hide or show the selection frame and handles",
     ),
+    (
+        "Flash layer",
+        "Temporarily outline the visible shapes on the active layer",
+    ),
     ("Show rulers", "Show the millimetre rulers"),
     ("Show guides", "Show the document guides"),
     ("Show toolpaths", "Draw the planned toolpaths on the canvas"),

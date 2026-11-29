@@ -425,6 +425,34 @@ fn remove_duplicates_report_has_preview_and_undoable_action() {
 }
 
 #[test]
+fn flash_layer_toggles_a_view_state_without_editing_the_document() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let mut app = ui_test_app();
+    app.editor
+        .add_rectangle(Point2::new(0.0, 0.0), Point2::new(10.0, 10.0))
+        .unwrap();
+    let before = app.editor.document.clone();
+    let undo_len = app.editor.history.undo_len();
+    let mut harness = ui_harness(app);
+    harness.run();
+
+    harness.get_by_label("Flash layer").click_accesskit();
+    harness.run();
+    assert!(harness.state().editor.layer_flash);
+    assert_eq!(harness.state().editor.flashed_objects().len(), 1);
+    assert_eq!(harness.state().editor.document, before);
+    assert_eq!(harness.state().editor.history.undo_len(), undo_len);
+
+    harness.get_by_label("Flash layer").click_accesskit();
+    harness.run();
+    assert!(!harness.state().editor.layer_flash);
+    assert!(harness.state().editor.flashed_objects().is_empty());
+    assert_eq!(harness.state().editor.document, before);
+    assert_eq!(harness.state().editor.history.undo_len(), undo_len);
+}
+
+#[test]
 fn canvas_context_menu_offers_work_area_commands() {
     let actions = canvas_context_actions();
     assert!(actions.contains(&ContextAction::Paste));
