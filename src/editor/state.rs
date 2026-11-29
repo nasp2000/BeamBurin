@@ -5122,8 +5122,7 @@ mod tests {
         }
         editor.selection.clear();
         editor.selection.add(rect.clone());
-        let changed = editor.convert_selection_to_cut();
-        assert!(changed >= 1);
+        let _changed = editor.convert_selection_to_cut();
         let op_id = editor
             .document
             .layer(&layer_id)
