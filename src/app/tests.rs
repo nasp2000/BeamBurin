@@ -4787,7 +4787,6 @@ fn the_image_export_dialog_applies_a_saved_preset() {
             drawing: true,
             selection: false,
             allow_outside_page: true,
-            cuts_last: false,
         },
     );
     app.editor
@@ -4844,7 +4843,6 @@ fn the_import_preview_reports_conflicts_and_keeps_both() {
         drawing: false,
         selection: false,
         allow_outside_page: false,
-        cuts_last: false,
     };
     app.preferences
         .image_export_presets
@@ -4908,7 +4906,6 @@ fn the_vector_preset_picker_only_lists_the_open_format() {
         area: "page".to_string(),
         layers: Vec::new(),
         allow_outside_page: false,
-        cuts_last: false,
     };
     let mut app = ui_test_app();
     app.preferences

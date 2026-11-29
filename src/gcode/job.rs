@@ -71,6 +71,7 @@ impl JobOrigin {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct JobOptions {
     pub gcode: GCodeOptions,
     /// Rapid positioning speed, in millimetres per minute.
