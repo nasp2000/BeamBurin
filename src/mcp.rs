@@ -825,7 +825,10 @@ impl McpServer {
                         operation.params.fill_angle_increment_degrees = v;
                     }
                     if let Some(v) = number(arguments, "fill_pass_count") {
-                        operation.params.fill_pass_count = (v as u32).clamp(1, 100);
+                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                        {
+                            operation.params.fill_pass_count = (v.round() as u32).clamp(1, 100);
+                        }
                     }
                     if let Some(margin) = number(arguments, "fill_margin_mm") {
                         operation.params.fill_margin_mm = margin;
@@ -3575,6 +3578,7 @@ fn parse_overcut_unit(value: &str) -> Result<OvercutUnit> {
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn apply_operation_params(
     params: &mut crate::operations::OperationParams,
     values: &serde_json::Map<String, Value>,

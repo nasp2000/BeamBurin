@@ -3595,6 +3595,7 @@ mod tests {
                             if deg >= 180.0 - 1e-6 {
                                 deg -= 180.0;
                             }
+                            #[allow(clippy::cast_possible_truncation)]
                             let key = (deg * 10.0).round() as i64;
                             if !angles.contains(&key) {
                                 angles.push(key);
@@ -3636,6 +3637,7 @@ mod tests {
                             if deg >= 180.0 - 1e-6 {
                                 deg -= 180.0;
                             }
+                            #[allow(clippy::cast_possible_truncation)]
                             let key = (deg * 10.0).round() as i64;
                             if !angles.contains(&key) {
                                 angles.push(key);
