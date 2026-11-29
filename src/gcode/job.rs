@@ -5404,9 +5404,20 @@ mod kerf_direction_tests {
     #[test]
     fn remove_overlaps_cuts_collinear_stretch_once_per_operation_and_power() {
         let mut document = Document::default();
-        let operation = document.operations[0].clone();
-        document.operations[0].params.speed = 1000.0;
-        document.operations[0].params.power = 20.0;
+        let operation = Operation {
+            id: "op-line".to_string(),
+            name: "Line".to_string(),
+            op_type: OperationType::Line,
+            params: OperationParams {
+                speed: 1000.0,
+                power: 20.0,
+                ..OperationParams::default()
+            },
+            enabled: true,
+            depends_on: Vec::new(),
+            sub_layers: Vec::new(),
+        };
+        document.operations.push(operation.clone());
         let layer_id = document.layers[0].id.clone();
         // Two horizontal 20mm segments overlapping by 10mm on same operation/power.
         for (name, start_x) in [("A", 0.0), ("B", 10.0)] {
@@ -5449,9 +5460,20 @@ mod kerf_direction_tests {
     #[test]
     fn remove_overlaps_does_not_merge_different_powers_or_operations() {
         let mut document = Document::default();
-        let op_a = document.operations[0].id.clone();
-        document.operations[0].params.speed = 1000.0;
-        document.operations[0].params.power = 20.0;
+        let op_a = Operation {
+            id: "op-a".to_string(),
+            name: "A".to_string(),
+            op_type: OperationType::Line,
+            params: OperationParams {
+                speed: 1000.0,
+                power: 20.0,
+                ..OperationParams::default()
+            },
+            enabled: true,
+            depends_on: Vec::new(),
+            sub_layers: Vec::new(),
+        };
+        document.operations.push(op_a.clone());
         document.operations.push(Operation {
             id: "op-b".to_string(),
             name: "B".to_string(),
@@ -5468,7 +5490,7 @@ mod kerf_direction_tests {
         let layer_id = document.layers[0].id.clone();
         let path = crate::geometry::path::Path::from_points(&[(0.0, 0.0), (20.0, 0.0)], false);
         let mut a = Object::new(layer_id.clone(), Shape::Path(path));
-        a.operation_id = Some(op_a);
+        a.operation_id = Some(op_a.id.clone());
         let mut b = a.clone();
         b.id = "obj-b".to_string();
         b.operation_id = Some("op-b".to_string());

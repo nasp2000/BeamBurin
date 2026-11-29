@@ -65,6 +65,10 @@ impl PresetKind {
                 "smooth_mm",
                 "arcs",
                 "origin",
+                "travel_speed_mm_min",
+                "assisted_ordering",
+                "offset_to_origin",
+                "remove_overlaps",
             ],
             PresetKind::Image => &[
                 "name",
