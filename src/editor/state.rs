@@ -9214,7 +9214,7 @@ mod tests {
         let undo_len = editor.history.undo_len();
         let revision = editor.geometry_revision;
         assert!(!editor.layer_flash);
-        assert!(editor.flashed_objects().is_empty());
+        assert_eq!(editor.flashed_objects().len(), 0);
 
         assert!(editor.toggle_layer_flash());
         assert!(editor.layer_flash);
@@ -9225,7 +9225,7 @@ mod tests {
 
         assert!(!editor.toggle_layer_flash());
         assert!(!editor.layer_flash);
-        assert!(editor.flashed_objects().is_empty());
+        assert_eq!(editor.flashed_objects().len(), 0);
         assert_eq!(editor.document, before);
         assert_eq!(editor.history.undo_len(), undo_len);
         assert_eq!(editor.geometry_revision, revision);

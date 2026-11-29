@@ -447,7 +447,7 @@ fn flash_layer_toggles_a_view_state_without_editing_the_document() {
     harness.get_by_label("Flash layer").click_accesskit();
     harness.run();
     assert!(!harness.state().editor.layer_flash);
-    assert!(harness.state().editor.flashed_objects().is_empty());
+    assert_eq!(harness.state().editor.flashed_objects().len(), 0);
     assert_eq!(harness.state().editor.document, before);
     assert_eq!(harness.state().editor.history.undo_len(), undo_len);
 }

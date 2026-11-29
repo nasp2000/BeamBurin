@@ -1073,7 +1073,7 @@ mod tests {
             };
             let mut output = egui::Context::default().run_ui(input, |ui| {
                 let rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0));
-                paint_layer_flash(ui.painter(), rect, &editor);
+                paint_layer_flash(ui.painter(), rect, editor);
             });
             output.textures_delta.clear();
             output
