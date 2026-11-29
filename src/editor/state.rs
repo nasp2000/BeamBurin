@@ -2436,8 +2436,7 @@ impl EditorState {
             .objects
             .iter()
             .find(|o| ids.iter().any(|id| id == &o.id))
-            .map(|o| o.layer_id.clone())
-            .unwrap_or(active_layer);
+            .map_or(active_layer, |o| o.layer_id.clone());
         self.record_action("Convert to bitmap");
         // remove selected objects
         self.document
@@ -2459,7 +2458,7 @@ impl EditorState {
         Ok(new_id)
     }
 
-    /// Change the selected objects/layer mode to OutlineCutting (cut).
+    /// Change the selected objects/layer mode to `OutlineCutting` (cut).
     /// Returns number of operations changed.
     pub fn convert_selection_to_cut(&mut self) -> usize {
         if self.selection.is_empty() {
@@ -2481,8 +2480,7 @@ impl EditorState {
             let colour = self
                 .document
                 .layer(&layer_id)
-                .map(|l| l.color.clone())
-                .unwrap_or_else(|| "#000000".to_string());
+                .map_or_else(|| "#000000".to_string(), |l| l.color.clone());
             let op_id = self.ensure_operation_for_colour(&colour);
             if let Some(op) = self.document.operations.iter_mut().find(|o| o.id == op_id) {
                 if op.op_type != crate::operations::OperationType::OutlineCutting {
