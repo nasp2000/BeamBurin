@@ -185,7 +185,7 @@ impl BeamBurinApp {
             }
             _ => Vec::new(),
         };
-        let offset_origin = self.export_offset_origin;
+        let offset_origin = self.gcode_offset_to_origin || self.export_offset_origin;
         self.export_subset = false;
         self.export_offset_origin = false;
         self.export_vector_drawing = false;
@@ -430,6 +430,9 @@ impl BeamBurinApp {
         };
         let origin = self.gcode_origin;
         let smooth_mm = self.gcode_smooth_mm;
+        let travel_speed_mm_min = self.gcode_travel_speed_mm_min;
+        let assisted_ordering = self.gcode_assisted_ordering;
+        let remove_overlaps = self.gcode_remove_overlaps;
         let allow_outside_page = if matches!(
             mode,
             FileMode::ExportSvg
@@ -466,6 +469,9 @@ impl BeamBurinApp {
                 allow_outside_page,
                 gcode,
                 smooth_mm,
+                travel_speed_mm_min,
+                assisted_ordering,
+                remove_overlaps,
             )))
         }));
         self.status = "Exporting...".to_string();

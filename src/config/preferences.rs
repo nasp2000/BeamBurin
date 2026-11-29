@@ -371,6 +371,14 @@ impl InterfacePresetPrefs {
     }
 }
 
+fn default_travel_speed_mm_min() -> f64 {
+    3000.0
+}
+
+fn default_true() -> bool {
+    true
+}
+
 /// A saved set of G-code output options.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[allow(clippy::struct_excessive_bools)]
@@ -389,6 +397,18 @@ pub struct ExportPreset {
     /// Work-area point that becomes the file origin.
     #[serde(default)]
     pub origin: crate::gcode::JobOrigin,
+    /// Rapid positioning speed, in millimetres per minute.
+    #[serde(default = "default_travel_speed_mm_min")]
+    pub travel_speed_mm_min: f64,
+    /// Reorder operations to shorten rapid moves between them.
+    #[serde(default = "default_true")]
+    pub assisted_ordering: bool,
+    /// Shift the whole job so its lower-left corner is at (0, 0).
+    #[serde(default)]
+    pub offset_to_origin: bool,
+    /// Remove collinear overlapping cut stretches in the same operation/power.
+    #[serde(default)]
+    pub remove_overlaps: bool,
 }
 
 /// Largest number of saved export presets.
@@ -410,6 +430,11 @@ impl ExportPreset {
         }
         if !self.smooth_mm.is_finite() || !(0.0..=5.0).contains(&self.smooth_mm) {
             return Err("smoothing must be between 0 and 5 mm".to_string());
+        }
+        if !self.travel_speed_mm_min.is_finite()
+            || !(1.0..=1_000_000.0).contains(&self.travel_speed_mm_min)
+        {
+            return Err("travel speed must be between 1 and 1000000 mm/min".to_string());
         }
         Ok(())
     }
@@ -735,10 +760,6 @@ fn default_snap_step() -> f64 {
     1.0
 }
 
-fn default_true() -> bool {
-    true
-}
-
 /// File used inside the application data directory.
 pub const PREFERENCES_FILE: &str = "preferences.json";
 
@@ -1058,6 +1079,10 @@ mod tests {
             smooth_mm: 0.5,
             arcs: true,
             origin: crate::gcode::JobOrigin::default(),
+            travel_speed_mm_min: 3000.0,
+            assisted_ordering: true,
+            offset_to_origin: false,
+            remove_overlaps: false,
         }
     }
 

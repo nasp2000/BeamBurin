@@ -65,17 +65,19 @@ impl Jobs {
     }
 
     /// Start an export in the background and return its job id.
-    pub fn start_export(&mut self, tool: &str, document: &Document, path: &Path) -> Result<String> {
+    pub fn start_export(
+        &mut self,
+        tool: &str,
+        document: &Document,
+        path: &Path,
+        job_options: crate::gcode::JobOptions,
+    ) -> Result<String> {
         let document = document.clone();
         let path = path.to_path_buf();
         match tool {
             "export_gcode" => Ok(self.start_worker(tool, move |cancel| {
-                let report = crate::gcode::export_job_cancellable(
-                    &document,
-                    &path,
-                    &crate::gcode::JobOptions::default(),
-                    cancel,
-                )?;
+                let report =
+                    crate::gcode::export_job_cancellable(&document, &path, &job_options, cancel)?;
                 Ok(json!({
                     "path": path.display().to_string(),
                     "lines": report.lines,

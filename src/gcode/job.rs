@@ -86,6 +86,9 @@ pub struct JobOptions {
     /// Corner-rounding radius applied to cut runs, in millimetres; 0 leaves the
     /// toolpaths exactly as generated.
     pub smooth_mm: f64,
+    /// Remove collinear overlapping cut stretches within the same operation and
+    /// power so each covered stretch is cut once. Off by default.
+    pub remove_overlaps: bool,
 }
 
 impl Default for JobOptions {
@@ -97,6 +100,7 @@ impl Default for JobOptions {
             offset_to_origin: false,
             origin: JobOrigin::BottomLeft,
             smooth_mm: 0.0,
+            remove_overlaps: false,
         }
     }
 }
@@ -2173,6 +2177,227 @@ pub fn estimate_seconds(toolpaths: &[Toolpath], travel_speed_mm_min: f64) -> f64
     seconds
 }
 
+fn quantize_key(v: f64) -> i64 {
+    (v * 1_000_000.0).round() as i64
+}
+
+fn line_key(x0: f64, y0: f64, dx: f64, dy: f64) -> (i64, i64, i64) {
+    let len = dx.hypot(dy);
+    if len <= 1e-9 {
+        return (0, 0, 0);
+    }
+    let mut ux = dx / len;
+    let mut uy = dy / len;
+    // Canonical direction: first non-zero component positive.
+    if ux < -1e-9 || (ux.abs() <= 1e-9 && uy < 0.0) {
+        ux = -ux;
+        uy = -uy;
+    }
+    // Offset is cross product with origin in canonical direction frame.
+    let offset = x0 * uy - y0 * ux;
+    (
+        quantize_key(ux * 10_000.0),
+        quantize_key(uy * 10_000.0),
+        quantize_key(offset),
+    )
+}
+
+fn subtract_intervals(covered: &[(f64, f64)], start: f64, end: f64) -> Vec<(f64, f64)> {
+    let mut remaining = vec![(start.min(end), start.max(end))];
+    let (a, b) = (start.min(end), start.max(end));
+    let _ = (a, b);
+    for &(c0, c1) in covered {
+        let mut next = Vec::new();
+        for (r0, r1) in remaining {
+            if c1 <= r0 + 1e-7 || c0 >= r1 - 1e-7 {
+                next.push((r0, r1));
+                continue;
+            }
+            if c0 > r0 + 1e-7 {
+                next.push((r0, r0.max(c0.min(r1))));
+            }
+            if c1 < r1 - 1e-7 {
+                next.push((r1.min(c0.max(r0)), r1));
+            }
+        }
+        remaining = next;
+        if remaining.is_empty() {
+            break;
+        }
+    }
+    remaining.retain(|(r0, r1)| *r1 - *r0 > 1e-6);
+    remaining
+}
+
+fn add_covered(covered: &mut Vec<(f64, f64)>, start: f64, end: f64) {
+    let mut a = start.min(end);
+    let mut b = start.max(end);
+    if b - a <= 1e-7 {
+        return;
+    }
+    let mut merged = Vec::with_capacity(covered.len() + 1);
+    let mut inserted = false;
+    for &(c0, c1) in covered.iter() {
+        if c1 + 1e-7 < a {
+            merged.push((c0, c1));
+        } else if c0 - 1e-7 > b {
+            if !inserted {
+                merged.push((a, b));
+                inserted = true;
+            }
+            merged.push((c0, c1));
+        } else {
+            a = a.min(c0);
+            b = b.max(c1);
+        }
+    }
+    if !inserted {
+        merged.push((a, b));
+    }
+    *covered = merged;
+}
+
+/// Remove collinear overlapping cut stretches within the same operation and power.
+///
+/// Returns the total length removed in millimetres.
+pub fn remove_collinear_overlaps(toolpaths: &mut [Toolpath]) -> f64 {
+    use crate::gcode::toolpath::MoveKind;
+    use std::collections::HashMap;
+
+    #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+    struct GroupKey {
+        op: Option<usize>,
+        power: i64,
+        line: (i64, i64, i64),
+    }
+
+    // Build op id interning for stable grouping; None groups by None.
+    let mut op_ids: Vec<Option<String>> = Vec::new();
+    for tp in toolpaths.iter() {
+        if !op_ids.iter().any(|o| o == &tp.operation_id) {
+            op_ids.push(tp.operation_id.clone());
+        }
+    }
+    let op_index = |id: &Option<String>| op_ids.iter().position(|o| o == id);
+
+    let mut coverage: HashMap<GroupKey, Vec<(f64, f64)>> = HashMap::new();
+    let mut saved = 0.0;
+
+    for toolpath in toolpaths.iter_mut() {
+        let mut out: Vec<crate::gcode::toolpath::Move> = Vec::with_capacity(toolpath.moves.len());
+        let mut prev: Option<crate::gcode::toolpath::Move> = None;
+        let op_idx = op_index(&toolpath.operation_id);
+        for mv in toolpath.moves.drain(..) {
+            if mv.kind == MoveKind::Cut {
+                let Some(p) = prev else {
+                    out.push(mv);
+                    prev = Some(mv);
+                    continue;
+                };
+                let dx = mv.x - p.x;
+                let dy = mv.y - p.y;
+                let len = dx.hypot(dy);
+                if len <= 1e-9 {
+                    prev = Some(mv);
+                    continue;
+                }
+                let key = GroupKey {
+                    op: op_idx,
+                    power: quantize_key(mv.power.unwrap_or(toolpath.power)),
+                    line: line_key(p.x, p.y, dx, dy),
+                };
+                let (ux, uy) = (dx / len, dy / len);
+                // Canonical direction for parameterization.
+                let mut cux = ux;
+                let mut cuy = uy;
+                if cux < -1e-9 || (cux.abs() <= 1e-9 && cuy < 0.0) {
+                    cux = -cux;
+                    cuy = -cuy;
+                }
+                let p0 = p.x * cux + p.y * cuy;
+                let p1 = mv.x * cux + mv.y * cuy;
+                let seg_start = p0.min(p1);
+                let seg_end = p0.max(p1);
+                let covered = coverage.entry(key).or_default();
+                let remaining = subtract_intervals(covered, seg_start, seg_end);
+                let mut removed_len = len;
+                for (r0, r1) in &remaining {
+                    removed_len -= (r1 - r0).max(0.0);
+                }
+                if removed_len > 1e-6 {
+                    saved += removed_len;
+                }
+                add_covered(covered, seg_start, seg_end);
+                // Emit remaining in original direction.
+                let ox = p.x - p0 * cux;
+                let oy = p.y - p0 * cuy;
+                let to_point = |t: f64| (ox + t * cux, oy + t * cuy);
+                let mut emitted_any = false;
+                let ranges: Vec<(f64, f64)> = if p1 >= p0 {
+                    remaining
+                } else {
+                    let mut rev = remaining;
+                    rev.reverse();
+                    rev.into_iter().map(|(r0, r1)| (r1, r0)).collect()
+                };
+                for (r0, r1) in ranges {
+                    let (s0, s1) = if p1 >= p0 { (r0, r1) } else { (r0, r1) };
+                    let a = to_point(s0);
+                    let b = to_point(s1);
+                    let need_travel = out
+                        .last()
+                        .map(|m| (m.x - a.0).hypot(m.y - a.1) > 1e-6)
+                        .unwrap_or(true);
+                    if need_travel {
+                        out.push(crate::gcode::toolpath::Move {
+                            kind: MoveKind::Travel,
+                            x: a.0,
+                            y: a.1,
+                            power: None,
+                        });
+                    }
+                    out.push(crate::gcode::toolpath::Move {
+                        kind: MoveKind::Cut,
+                        x: b.0,
+                        y: b.1,
+                        power: mv.power,
+                    });
+                    emitted_any = true;
+                }
+                // Keep logical position at segment end to preserve stream consistency.
+                let end_pos = (mv.x, mv.y);
+                let at_end = out
+                    .last()
+                    .map(|m| (m.x - end_pos.0).hypot(m.y - end_pos.1) <= 1e-6)
+                    .unwrap_or(false);
+                if !at_end {
+                    out.push(crate::gcode::toolpath::Move {
+                        kind: MoveKind::Travel,
+                        x: end_pos.0,
+                        y: end_pos.1,
+                        power: None,
+                    });
+                }
+                prev = Some(crate::gcode::toolpath::Move {
+                    kind: if emitted_any {
+                        MoveKind::Cut
+                    } else {
+                        MoveKind::Travel
+                    },
+                    x: end_pos.0,
+                    y: end_pos.1,
+                    power: mv.power,
+                });
+                continue;
+            }
+            out.push(mv);
+            prev = Some(mv);
+        }
+        toolpath.moves = out;
+    }
+    saved
+}
+
 /// Merge consecutive cut moves that continue in the same direction.
 ///
 /// This is a post-processor: it shortens the file without changing the path.
@@ -2372,13 +2597,22 @@ pub fn planned_toolpaths_cancellable(
     options: &JobOptions,
     cancel: &dyn Fn() -> bool,
 ) -> Result<(Vec<Toolpath>, Vec<String>)> {
-    let (mut toolpaths, warnings) = build_toolpaths_cancellable(document, cancel)?;
+    let (mut toolpaths, mut warnings) = build_toolpaths_cancellable(document, cancel)?;
     order_by_operation(&mut toolpaths, document);
     if options.assisted_ordering {
         if cancel() {
             return Err(cancelled());
         }
         order_toolpaths(&mut toolpaths);
+    }
+    if options.remove_overlaps {
+        let saved = remove_collinear_overlaps(&mut toolpaths);
+        merge_collinear(&mut toolpaths);
+        if saved > 1e-4 {
+            warnings.push(format!(
+                "Remove overlaps saved {saved:.3} mm of duplicate cutting"
+            ));
+        }
     }
     Ok((toolpaths, warnings))
 }
@@ -2539,6 +2773,15 @@ fn stream_job<W: Write>(
         smooth_toolpaths(&mut toolpaths, options.smooth_mm);
     }
     merge_collinear(&mut toolpaths);
+    if options.remove_overlaps {
+        let saved = remove_collinear_overlaps(&mut toolpaths);
+        merge_collinear(&mut toolpaths);
+        if saved > 1e-4 {
+            warnings.push(format!(
+                "Remove overlaps saved {saved:.3} mm of duplicate cutting"
+            ));
+        }
+    }
     if let Some(stock) = document.stock {
         let clipped = clip_to_stock(&mut toolpaths, stock);
         if clipped > 0 {
@@ -5152,5 +5395,122 @@ mod kerf_direction_tests {
             .filter(|t| t.moves.iter().any(|m| m.kind == MoveKind::Cut))
             .collect();
         assert_eq!(fills.len(), 2, "legacy per-object fill should remain");
+    }
+
+    fn cut_total_mm(toolpaths: &[Toolpath]) -> f64 {
+        toolpaths.iter().map(Toolpath::cut_length).sum()
+    }
+
+    #[test]
+    fn remove_overlaps_cuts_collinear_stretch_once_per_operation_and_power() {
+        let mut document = Document::default();
+        let operation = document.operations[0].clone();
+        document.operations[0].params.speed = 1000.0;
+        document.operations[0].params.power = 20.0;
+        let layer_id = document.layers[0].id.clone();
+        // Two horizontal 20mm segments overlapping by 10mm on same operation/power.
+        for (name, start_x) in [("A", 0.0), ("B", 10.0)] {
+            let mut object = Object::new(
+                layer_id.clone(),
+                Shape::Path {
+                    nodes: vec![
+                        crate::geometry::path::Node {
+                            point: Point2::new(start_x, 0.0),
+                            handle_in: None,
+                            handle_out: None,
+                        },
+                        crate::geometry::path::Node {
+                            point: Point2::new(start_x + 20.0, 0.0),
+                            handle_in: None,
+                            handle_out: None,
+                        },
+                    ],
+                    closed: false,
+                },
+            );
+            object.name = name.to_string();
+            object.operation_id = Some(operation.id.clone());
+            document.add_object(object);
+        }
+
+        let options_off = JobOptions {
+            assisted_ordering: false,
+            remove_overlaps: false,
+            ..JobOptions::default()
+        };
+        let options_on = JobOptions {
+            assisted_ordering: false,
+            remove_overlaps: true,
+            ..JobOptions::default()
+        };
+        let (off_paths, off_warnings) = planned_toolpaths(&document, &options_off);
+        let (on_paths, on_warnings) = planned_toolpaths(&document, &options_on);
+        let off_len = cut_total_mm(&off_paths);
+        let on_len = cut_total_mm(&on_paths);
+        assert!((off_len - 40.0).abs() < 0.05, "off_len={off_len}");
+        assert!((on_len - 30.0).abs() < 0.1, "on_len={on_len}");
+        assert!(
+            !off_warnings.iter().any(|w| w.contains("Remove overlaps")),
+            "{off_warnings:?}"
+        );
+        assert!(
+            on_warnings.iter().any(|w| w.contains("Remove overlaps")),
+            "{on_warnings:?}"
+        );
+    }
+
+    #[test]
+    fn remove_overlaps_does_not_merge_different_powers_or_operations() {
+        let mut document = Document::default();
+        let op_a = document.operations[0].id.clone();
+        document.operations[0].params.speed = 1000.0;
+        document.operations[0].params.power = 20.0;
+        document.operations.push(Operation {
+            id: "op-b".to_string(),
+            name: "B".to_string(),
+            op_type: OperationType::Cut,
+            params: OperationParams {
+                speed: 1000.0,
+                power: 80.0,
+                ..OperationParams::default()
+            },
+            enabled: true,
+            depends_on: Vec::new(),
+            sub_layers: Vec::new(),
+        });
+        let layer_id = document.layers[0].id.clone();
+        let mut a = Object::new(
+            layer_id.clone(),
+            Shape::Path {
+                nodes: vec![
+                    crate::geometry::path::Node {
+                        point: Point2::new(0.0, 0.0),
+                        handle_in: None,
+                        handle_out: None,
+                    },
+                    crate::geometry::path::Node {
+                        point: Point2::new(20.0, 0.0),
+                        handle_in: None,
+                        handle_out: None,
+                    },
+                ],
+                closed: false,
+            },
+        );
+        a.operation_id = Some(op_a);
+        let mut b = a.clone();
+        b.id = "obj-b".to_string();
+        b.operation_id = Some("op-b".to_string());
+        document.add_object(a);
+        document.add_object(b);
+
+        let options_on = JobOptions {
+            assisted_ordering: false,
+            remove_overlaps: true,
+            ..JobOptions::default()
+        };
+        let (paths, _) = planned_toolpaths(&document, &options_on);
+        let len = cut_total_mm(&paths);
+        assert!((len - 40.0).abs() < 0.1, "len={len}");
     }
 }

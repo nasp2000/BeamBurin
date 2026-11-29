@@ -632,6 +632,10 @@ mod tests {
             smooth_mm: 0.05,
             arcs: true,
             origin: crate::gcode::JobOrigin::default(),
+            travel_speed_mm_min: 3000.0,
+            assisted_ordering: true,
+            offset_to_origin: false,
+            remove_overlaps: false,
         }
     }
 

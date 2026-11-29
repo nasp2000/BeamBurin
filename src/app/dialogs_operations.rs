@@ -112,6 +112,22 @@ impl BeamBurinApp {
                     });
                 ui.weak(self.gcode_origin.label());
             });
+            ui.horizontal(|ui| {
+                let speed_label = ui.label("Travel speed (mm/min)");
+                ui.add(
+                    egui::DragValue::new(&mut self.gcode_travel_speed_mm_min)
+                        .speed(10.0)
+                        .range(1.0..=1_000_000.0),
+                )
+                .labelled_by(speed_label.id)
+                .on_hover_text("Rapid positioning speed used for travel time estimates and job options");
+                ui.checkbox(&mut self.gcode_assisted_ordering, "Optimize travel")
+                    .on_hover_text("Reorder operations to shorten rapid moves between them");
+                ui.checkbox(&mut self.gcode_offset_to_origin, "Offset to origin")
+                    .on_hover_text("Shift the job so its lower-left corner is at (0, 0)");
+                ui.checkbox(&mut self.gcode_remove_overlaps, "Remove overlaps")
+                    .on_hover_text("Cut each collinear stretch covered by another once per operation and power; off keeps current G-code");
+            });
             ui.separator();
             ui.horizontal(|ui| {
                 let entry_label = ui.label("Cut entry");

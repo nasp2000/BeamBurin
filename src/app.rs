@@ -519,6 +519,10 @@ pub struct BeamBurinApp {
     gcode_travel: bool,
     gcode_crlf: bool,
     gcode_arcs: bool,
+    gcode_travel_speed_mm_min: f64,
+    gcode_assisted_ordering: bool,
+    gcode_offset_to_origin: bool,
+    gcode_remove_overlaps: bool,
     export_presets_open: bool,
     /// Family used by the preset file import/export dialogs.
     preset_file_kind: crate::config::presets_file::PresetKind,
@@ -711,6 +715,9 @@ fn run_export(
     allow_outside_page: bool,
     gcode: crate::gcode::GCodeOptions,
     smooth_mm: f64,
+    travel_speed_mm_min: f64,
+    assisted_ordering: bool,
+    remove_overlaps: bool,
 ) -> std::result::Result<FileReport, String> {
     let layer_ids = if layer_ids.is_empty() {
         None
@@ -832,7 +839,9 @@ fn run_export(
                     origin,
                     smooth_mm,
                     gcode,
-                    ..crate::gcode::JobOptions::default()
+                    travel_speed_mm_min,
+                    assisted_ordering,
+                    remove_overlaps,
                 },
                 &cancelled_flag,
             )

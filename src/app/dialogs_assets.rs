@@ -567,6 +567,10 @@ impl BeamBurinApp {
         self.gcode_smooth_mm = preset.smooth_mm;
         self.gcode_arcs = preset.arcs;
         self.gcode_origin = preset.origin;
+        self.gcode_travel_speed_mm_min = preset.travel_speed_mm_min;
+        self.gcode_assisted_ordering = preset.assisted_ordering;
+        self.gcode_offset_to_origin = preset.offset_to_origin;
+        self.gcode_remove_overlaps = preset.remove_overlaps;
     }
 
     pub(super) fn apply_image_export_preset(
@@ -1391,6 +1395,10 @@ impl BeamBurinApp {
                 smooth_mm: self.gcode_smooth_mm,
                 arcs: self.gcode_arcs,
                 origin: self.gcode_origin,
+                travel_speed_mm_min: self.gcode_travel_speed_mm_min,
+                assisted_ordering: self.gcode_assisted_ordering,
+                offset_to_origin: self.gcode_offset_to_origin,
+                remove_overlaps: self.gcode_remove_overlaps,
             };
             match self.preferences.export_presets.upsert(preset) {
                 Ok(()) => {

@@ -1861,11 +1861,8 @@ impl McpServer {
             }
             "export_gcode" => {
                 let path = self.required_path(arguments, "path")?;
-                let report = crate::gcode::export_job(
-                    &self.editor.document,
-                    &path,
-                    &crate::gcode::JobOptions::default(),
-                )?;
+                let options = job_options_from_arguments(arguments);
+                let report = crate::gcode::export_job(&self.editor.document, &path, &options)?;
                 Ok(json!({
                     "path": path.display().to_string(),
                     "lines": report.lines,
@@ -2002,9 +1999,14 @@ impl McpServer {
                     .cloned()
                     .unwrap_or_else(|| json!({}));
                 let path = self.required_path(&job_arguments, "path")?;
+                let options = if tool == "export_gcode" {
+                    job_options_from_arguments(&job_arguments)
+                } else {
+                    crate::gcode::JobOptions::default()
+                };
                 let id = self
                     .jobs
-                    .start_export(&tool, &self.editor.document, &path)?;
+                    .start_export(&tool, &self.editor.document, &path, options)?;
                 Ok(json!({
                     "job_id": id,
                     "tool": tool,
@@ -2210,10 +2212,8 @@ impl McpServer {
                 ))
             }
             "estimate" => {
-                let report = crate::gcode::render_report(
-                    &self.editor.document,
-                    &crate::gcode::JobOptions::default(),
-                )?;
+                let options = job_options_from_arguments(arguments);
+                let report = crate::gcode::render_report(&self.editor.document, &options)?;
                 Ok(json!({
                     "paths": report.paths,
                     "lines": report.lines,
@@ -3103,7 +3103,14 @@ fn tool_definitions() -> Vec<Value> {
         tool_with(
             "export_gcode",
             "Export a GRBL-compatible G-code job.",
-            json!({"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}),
+            json!({"type": "object", "properties": {
+                "path": {"type": "string"},
+                "travel_speed_mm_min": {"type": "number"},
+                "assisted_ordering": {"type": "boolean"},
+                "offset_to_origin": {"type": "boolean"},
+                "origin": {"type": "string"},
+                "remove_overlaps": {"type": "boolean"}
+            }, "required": ["path"]}),
         ),
         tool_with(
             "export_print",
@@ -3453,6 +3460,43 @@ fn node_ref(arguments: &Value, key: &str) -> Result<crate::constraints::NodeRef>
 }
 
 /// Parse one constraint from a tool call.
+fn job_options_from_arguments(arguments: &Value) -> crate::gcode::JobOptions {
+    let mut options = crate::gcode::JobOptions::default();
+    if let Some(v) = number(arguments, "travel_speed_mm_min") {
+        if v.is_finite() && (1.0..=1_000_000.0).contains(&v) {
+            options.travel_speed_mm_min = v;
+        }
+    }
+    if let Some(v) = arguments.get("assisted_ordering").and_then(Value::as_bool) {
+        options.assisted_ordering = v;
+    }
+    if let Some(v) = arguments.get("offset_to_origin").and_then(Value::as_bool) {
+        options.offset_to_origin = v;
+    }
+    if let Some(v) = arguments.get("remove_overlaps").and_then(Value::as_bool) {
+        options.remove_overlaps = v;
+    }
+    if let Some(origin) = string(arguments, "origin") {
+        options.origin = match origin
+            .to_ascii_lowercase()
+            .replace([' ', '-'], "_")
+            .as_str()
+        {
+            "bottom_left" | "bl" => crate::gcode::JobOrigin::BottomLeft,
+            "bottom_centre" | "bottom_center" | "bc" => crate::gcode::JobOrigin::BottomCentre,
+            "bottom_right" | "br" => crate::gcode::JobOrigin::BottomRight,
+            "middle_left" | "ml" => crate::gcode::JobOrigin::MiddleLeft,
+            "centre" | "center" | "c" => crate::gcode::JobOrigin::Centre,
+            "middle_right" | "mr" => crate::gcode::JobOrigin::MiddleRight,
+            "top_left" | "tl" => crate::gcode::JobOrigin::TopLeft,
+            "top_centre" | "top_center" | "tc" => crate::gcode::JobOrigin::TopCentre,
+            "top_right" | "tr" => crate::gcode::JobOrigin::TopRight,
+            _ => options.origin,
+        };
+    }
+    options
+}
+
 fn parse_constraint(arguments: &Value) -> Result<crate::constraints::ConstraintKind> {
     use crate::constraints::ConstraintKind;
     let kind = string(arguments, "kind").ok_or_else(|| missing("kind"))?;

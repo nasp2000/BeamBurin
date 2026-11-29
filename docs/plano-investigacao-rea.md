@@ -62,7 +62,7 @@ que já se sabe que faltam e servem para dimensionar os lotes.
 | G-01 | Contornos fechados | **Sobrecorte (%)**: na última passagem, continua a cortar para além do ponto final | Ausente: `grep overcut src/` = 0 | REA estático (campo no diálogo de operação) + runtime para medir a fórmula |
 | G-02 | Potência | **Potência mínima e máxima** com limitação por operação | Ausente: `min_power`/`max_power` = 0; só `power` e `constant_power` | REA + runtime no worker (ver quantização de S) |
 | G-03 | Corte | **Modo de perfuração**: alterna cortar/não cortar (corte tracejado) | Ausente: `perforat` = 0 | REA (parâmetros) + runtime (espaçamento real no G-code) |
-| G-04 | Ordem | **Prioridade por objeto** («desenhar este objeto primeiro») e diálogo de **otimização de corte** (ordem, ida e volta, viagens) | Parcial: `order_by_operation`/`assisted_ordering` (vizinho mais próximo); sem prioridade por objeto e sem opções expostas | REA + runtime (comparar ordem de saída em desenho de teste) |
+| G-04 | Ordem | **Prioridade por objeto** («desenhar este objeto primeiro») e diálogo de **otimização de corte** (ordem, ida e volta, viagens) | **Parcial/implementado no âmbito observável**: opções de trabalho expostas (velocidade de deslocação, ordenação assistida, deslocar para origem, origem, remover sobreposições) em UI/MCP/preset; remoção de sobreposições corta troços colineares cobertos uma só vez por operação/potência. Prioridade por objeto e «por direção» ficam para observação de runtime (sem semântica inventada). | REA + runtime (comparar ordem de saída em desenho de teste) |
 
 ### P1 — funcionalidade visível em falta
 
@@ -382,7 +382,7 @@ de runtime (F3); até lá ficam como desconhecidos e não se inventam.
 | G-19 | ausente | **parcial** — só crop retangular; falta crop por caminho |
 | G-20 | ausente | **parcial** — converter em caminho existe; faltam bitmap e corte |
 | G-02 | ausente | **parcial** — um só campo de potência, etiquetado como máximo |
-| G-04 | parcial | **parcial** — ordenação interna (vizinho mais próximo) sem UI nem prioridade |
+| G-04 | parcial | **parcial/implementado no âmbito observável** — opções de trabalho expostas; remoção de sobreposições por operação/potência; prioridade por objeto/«por direção» adiada à observação runtime |
 | G-24 | parcial | **parcial** — remoção existe no núcleo e no MCP; a UI só relata |
 | G-11 | ausente | **presente na função, ausente na forma** — as operações de nó existem; falta a barra contextual |
 
@@ -397,7 +397,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 | G-03 | Modo de perfuração | ausente | Ligado, alterna corte e deslocamento segundo comprimento e intervalo; desligado, G-code idêntico; teste conta segmentos e mede cada traço |
 | G-16 | Sub-camadas por entrada de corte | **implementado** | Cada entrada pode ter sub-camadas independentes (cópia dos parâmetros); duplicar/remover; remover todas volta ao comportamento de camada única; ordem preservada no job e no G-code; round-trip, ordem, desativada ignorada, regressão sem sub-camadas |
 | G-17 | Cut-through no início e no fim | **implementado (assunção F3)** | Valor > 0 acrescenta esse comprimento em cada extremidade; 0 desliga; sem observação F3, assume-se extensão reta independente de lead-in/out e documenta-se; teste mede o extra e regressão com 0 |
-| G-04 | Prioridade por objeto e otimização | parcial | Opções de trabalho expostas (velocidade de deslocação, ordenação assistida, deslocar para a origem, origem); remoção de sobreposições corta cada troço coberto uma só vez por potência; prioridade por objeto e «por direção» ficam para a observação de runtime; teste compara comprimentos e sequência |
+| G-04 | Prioridade por objeto e otimização | **implementado no âmbito observável** | Opções de trabalho expostas (velocidade de deslocação, ordenação assistida, deslocar para a origem, origem, remover sobreposições) em UI/MCP/preset; remoção de sobreposições corta cada troço colinear coberto uma só vez por operação/potência; prioridade por objeto e «por direção» ficam para a observação de runtime (documentado, sem semântica inventada); testes comparam comprimentos e sequência |
 | G-18 | *Flood fill* | **implementado (assunção F3)** | Opção por operação: preenche a união das áreas limitadas pelos contornos fechados da operação; ilhas/furos ficam vazios; contornos abertos ignorados com aviso; limite 64 contornos por operação; `FillWithOutline` mantém contorno por objeto; desligado mantém preenchimento por objeto; testes de área/união e de intersecção com ilha |
 | G-27 | *Pass-through* de imagem | sem equivalente no formato de saída | Fecha como diferença de formato: a gravação em cinzentos com potência variável é o equivalente em G-code; só falta dizê-lo no manual e no tooltip |
 | G-28 | *Dot mode* vetorial | ausente | Opção com espaçamento (omissão 0,5 mm) e tamanho do ponto (omissão 0,2 mm); pontos só onde a preparação queima; potência por nível em cinzentos; desligado reproduz o raster atual; teste conta pontos |
