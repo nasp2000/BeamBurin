@@ -346,7 +346,7 @@ Números medidos:
 | G-24 | Eliminar formas duplicadas na UI | **implementado no âmbito observável**: relatório de duplicadas com pré-visualização e ação “Remove duplicates” (chama remoção existente) com undo; teste de UI |
 | G-25 | *Fillet* de cantos | **implementado no âmbito observável**: fillet de todos os cantos em retângulos/polilinhas (inclui internos) com raio; raio maior que lado rejeitado; MCP+testes geométricos |
 | G-26 | Editar e achatar array paramétrico | **implementado no âmbito observável**: editar parâmetros (update/edit_array) e achatar para formas individuais (flatten_array) com UI/MCP; teste cobre edição e flatten com contagem |
-| G-27 | *Pass-through* de imagem | ausente |
+| G-27 | *Pass-through* de imagem | **fechado por formato** (nota manual/tooltip, sem comportamento novo) |
 | G-28 | *Dot mode* vetorial, distinto da perfuração | ausente |
 | G-29 | *Bundles* de configuração (preferências + bibliotecas) | ausente |
 | G-30 | Destacar formas da camada (*flash*) | ausente |
@@ -399,7 +399,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 | G-17 | Cut-through no início e no fim | **implementado (assunção F3)** | Valor > 0 acrescenta esse comprimento em cada extremidade; 0 desliga; sem observação F3, assume-se extensão reta independente de lead-in/out e documenta-se; teste mede o extra e regressão com 0 |
 | G-04 | Prioridade por objeto e otimização | **implementado no âmbito observável** | Opções de trabalho expostas (velocidade de deslocação, ordenação assistida, deslocar para a origem, origem, remover sobreposições) em UI/MCP/preset; remoção de sobreposições corta cada troço colinear coberto uma só vez por operação/potência; prioridade por objeto e «por direção» ficam para a observação de runtime (documentado, sem semântica inventada); testes comparam comprimentos e sequência |
 | G-18 | *Flood fill* | **implementado (assunção F3)** | Opção por operação: preenche a união das áreas limitadas pelos contornos fechados da operação; ilhas/furos ficam vazios; contornos abertos ignorados com aviso; limite 64 contornos por operação; `FillWithOutline` mantém contorno por objeto; desligado mantém preenchimento por objeto; testes de área/união e de intersecção com ilha |
-| G-27 | *Pass-through* de imagem | sem equivalente no formato de saída | Fecha como diferença de formato: a gravação em cinzentos com potência variável é o equivalente em G-code; só falta dizê-lo no manual e no tooltip |
+| G-27 | *Pass-through* de imagem | **fechado por formato** | Diferença de formato documentada: gravação em cinzentos com potência variável é o equivalente em G-code. Nota no manual/help (`src/ui/help.rs`, tópico `image_adjust`) e tooltip na UI de operações (`src/app/dialogs_operations.rs`); teste de guarda em `src/ui/help.rs` e `src/app/tests.rs`. |
 | G-28 | *Dot mode* vetorial | ausente | Opção com espaçamento (omissão 0,5 mm) e tamanho do ponto (omissão 0,2 mm); pontos só onde a preparação queima; potência por nível em cinzentos; desligado reproduz o raster atual; teste conta pontos |
 
 ### P1 — funcionalidade visível

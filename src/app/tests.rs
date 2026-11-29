@@ -7159,3 +7159,11 @@ fn node_edit_toolbar_exposes_existing_node_operations() {
         "exit button should leave node editing"
     );
 }
+
+#[test]
+fn g27_passthrough_tooltip_is_present_in_operations_ui() {
+    // G-27: pass-through is a format difference; UI must explain the equivalent.
+    let source = include_str!("dialogs_operations.rs");
+    assert!(source.contains("no separate image pass-through output in G-code"));
+    assert!(source.contains("grayscale engraving with variable power is the equivalent"));
+}

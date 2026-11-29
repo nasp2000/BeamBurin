@@ -55,7 +55,7 @@ pub const TOPICS: &[Topic] = &[
     Topic {
         key: "image_adjust",
         title: "Adjust image",
-        text: "Prepares the selected image for engraving: mode, tone, dithering, crop and masks. The preview shows the current settings; Apply updates the object and Cancel keeps the previous ones.",
+        text: "Prepares the selected image for engraving: mode, tone, dithering, crop and masks. The preview shows the current settings; Apply updates the object and Cancel keeps the previous ones. There is no separate image pass-through output in G-code; grayscale engraving with variable power is the equivalent.",
     },
     Topic {
         key: "preview",
@@ -130,5 +130,12 @@ mod tests {
             );
         }
         assert_eq!(topic("cuts").title, "Cuts and output");
+    }
+
+    #[test]
+    fn g27_image_passthrough_is_documented_as_format_difference() {
+        let image_help = topic("image_adjust").text;
+        assert!(image_help.contains("no separate image pass-through output in G-code"));
+        assert!(image_help.contains("grayscale engraving with variable power is the equivalent"));
     }
 }

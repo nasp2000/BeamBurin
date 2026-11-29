@@ -280,7 +280,7 @@ impl BeamBurinApp {
                                     egui::Checkbox::new(&mut enabled, "Power range"),
                                 )
                                 .on_hover_text(
-                                    "Engrave grayscale images between the minimum and maximum power",
+                                    "Engrave grayscale images between minimum and maximum power. There is no separate image pass-through output in G-code; grayscale engraving with variable power is the equivalent.",
                                 );
                                 if enabled && can_range {
                                     let maximum = operation.params.power;
