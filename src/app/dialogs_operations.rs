@@ -319,6 +319,24 @@ impl BeamBurinApp {
                             )
                             .labelled_by(angle_label.id).on_hover_text(crate::ui::icons::field("Scan angle (deg)"));
                             ui.end_row();
+                            let inc_label = ui.label("Angle increment (deg)");
+                            ui.add(
+                                egui::DragValue::new(
+                                    &mut operation.params.fill_angle_increment_degrees,
+                                )
+                                .speed(1.0)
+                                .range(-360.0..=360.0),
+                            )
+                            .labelled_by(inc_label.id).on_hover_text("Angle added between fill passes");
+                            ui.end_row();
+                            let passes_label = ui.label("Fill passes");
+                            ui.add(
+                                egui::DragValue::new(&mut operation.params.fill_pass_count)
+                                    .speed(1)
+                                    .range(1..=100),
+                            )
+                            .labelled_by(passes_label.id).on_hover_text("Number of fill passes at incrementing angles");
+                            ui.end_row();
                             ui.label("Bi-directional fill");
                             let alternate =
                                 ui.checkbox(&mut operation.params.fill_alternate, "")

@@ -122,6 +122,8 @@ struct Resolved {
     line_interval_mm: f64,
     op_type: OperationType,
     fill_angle_degrees: f64,
+    fill_angle_increment_degrees: f64,
+    fill_pass_count: u32,
     fill_alternate: bool,
     fill_margin_mm: f64,
     fill_offset_mm: f64,
@@ -164,6 +166,8 @@ fn resolve_params(
         line_interval_mm: params.line_interval_mm.max(0.01),
         op_type,
         fill_angle_degrees: params.fill_angle_degrees,
+        fill_angle_increment_degrees: params.fill_angle_increment_degrees,
+        fill_pass_count: params.fill_pass_count.max(1),
         fill_alternate: params.fill_alternate,
         fill_margin_mm: params.fill_margin_mm.max(0.0),
         overscan_mm: params.overscan_mm.max(0.0),
@@ -1324,14 +1328,13 @@ fn push_flood_fill_for_operation(
         (max_x + bbox_pad, max_y + bbox_pad),
         (min_x - bbox_pad, max_y + bbox_pad),
     ];
-    let mut lines = crate::geometry::fill::fill_lines_with(&bbox, options);
-    if resolved.cross_hatch {
+    let (pass_count, angle_increment) = fill_passes(resolved);
+    let mut lines = Vec::new();
+    for pass in 0..pass_count {
+        let angle = options.angle + angle_increment * f64::from(pass);
         lines.extend(crate::geometry::fill::fill_lines_with(
             &bbox,
-            crate::geometry::fill::FillOptions {
-                angle: options.angle + std::f64::consts::FRAC_PI_2,
-                ..options
-            },
+            crate::geometry::fill::FillOptions { angle, ..options },
         ));
     }
     let overscan = resolved.overscan_mm;
@@ -1471,14 +1474,13 @@ fn push_fill_toolpath(
         offset: resolved.fill_offset_mm,
         alternate: resolved.fill_alternate,
     };
-    let mut lines = crate::geometry::fill::fill_lines_with(&fill_polygon, options);
-    if resolved.cross_hatch {
+    let (pass_count, angle_increment) = fill_passes(resolved);
+    let mut lines = Vec::new();
+    for pass in 0..pass_count {
+        let angle = options.angle + angle_increment * f64::from(pass);
         lines.extend(crate::geometry::fill::fill_lines_with(
             &fill_polygon,
-            crate::geometry::fill::FillOptions {
-                angle: options.angle + std::f64::consts::FRAC_PI_2,
-                ..options
-            },
+            crate::geometry::fill::FillOptions { angle, ..options },
         ));
     }
     let overscan = resolved.overscan_mm;
@@ -1553,6 +1555,22 @@ fn push_fill_toolpath(
     Ok(())
 }
 
+fn fill_passes(resolved: &Resolved) -> (u32, f64) {
+    let pass_count = if resolved.cross_hatch && resolved.fill_pass_count <= 1 {
+        2
+    } else {
+        resolved.fill_pass_count.max(1)
+    };
+    let increment = if resolved.cross_hatch
+        && resolved.fill_pass_count <= 1
+        && resolved.fill_angle_increment_degrees.abs() <= f64::EPSILON
+    {
+        90.0_f64.to_radians()
+    } else {
+        resolved.fill_angle_increment_degrees.to_radians()
+    };
+    (pass_count, increment)
+}
 /// Add concentric inward offsets of `polygon` to `toolpath`.
 ///
 /// Each inset is one line interval, which turns an offset fill into closed loops
@@ -3545,6 +3563,90 @@ mod tests {
             }
         }
         assert!(cuts > 0);
+    }
+
+    #[test]
+    fn fill_angle_increment_emits_pass_angles() {
+        let document = fill_document(OperationParams {
+            line_interval_mm: 10.0,
+            fill_angle_degrees: 0.0,
+            fill_angle_increment_degrees: 45.0,
+            fill_pass_count: 3,
+            fill_alternate: false,
+            ..OperationParams::default()
+        });
+        let (toolpaths, warnings) = build_toolpaths(&document);
+        assert_eq!(warnings.len(), 0, "{warnings:?}");
+        assert_eq!(toolpaths.len(), 1);
+        let mut angles = Vec::new();
+        let mut travel: Option<(f64, f64)> = None;
+        for m in &toolpaths[0].moves {
+            match m.kind {
+                MoveKind::Travel => travel = Some((m.x, m.y)),
+                MoveKind::Cut => {
+                    if let Some((tx, ty)) = travel {
+                        let dx = m.x - tx;
+                        let dy = m.y - ty;
+                        if dx.hypot(dy) > 0.1 {
+                            let mut deg = dy.atan2(dx).to_degrees();
+                            if deg < -1e-6 {
+                                deg += 180.0;
+                            }
+                            if deg >= 180.0 - 1e-6 {
+                                deg -= 180.0;
+                            }
+                            let key = (deg * 10.0).round() as i64;
+                            if !angles.contains(&key) {
+                                angles.push(key);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        angles.sort_unstable();
+        assert_eq!(angles, vec![0, 450, 900], "angles={angles:?}");
+    }
+
+    #[test]
+    fn cross_hatch_uses_two_passes_at_ninety_degrees() {
+        let document = fill_document(OperationParams {
+            line_interval_mm: 10.0,
+            fill_angle_degrees: 0.0,
+            cross_hatch: true,
+            fill_alternate: false,
+            ..OperationParams::default()
+        });
+        let (toolpaths, warnings) = build_toolpaths(&document);
+        assert_eq!(warnings.len(), 0, "{warnings:?}");
+        let mut angles = Vec::new();
+        let mut travel: Option<(f64, f64)> = None;
+        for m in &toolpaths[0].moves {
+            match m.kind {
+                MoveKind::Travel => travel = Some((m.x, m.y)),
+                MoveKind::Cut => {
+                    if let Some((tx, ty)) = travel {
+                        let dx = m.x - tx;
+                        let dy = m.y - ty;
+                        if dx.hypot(dy) > 0.1 {
+                            let mut deg = dy.atan2(dx).to_degrees();
+                            if deg < -1e-6 {
+                                deg += 180.0;
+                            }
+                            if deg >= 180.0 - 1e-6 {
+                                deg -= 180.0;
+                            }
+                            let key = (deg * 10.0).round() as i64;
+                            if !angles.contains(&key) {
+                                angles.push(key);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        angles.sort_unstable();
+        assert_eq!(angles, vec![0, 900], "angles={angles:?}");
     }
 
     #[test]

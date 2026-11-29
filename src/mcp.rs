@@ -821,6 +821,12 @@ impl McpServer {
                     if let Some(angle) = number(arguments, "fill_angle_degrees") {
                         operation.params.fill_angle_degrees = angle;
                     }
+                    if let Some(v) = number(arguments, "fill_angle_increment_degrees") {
+                        operation.params.fill_angle_increment_degrees = v;
+                    }
+                    if let Some(v) = number(arguments, "fill_pass_count") {
+                        operation.params.fill_pass_count = (v as u32).clamp(1, 100);
+                    }
                     if let Some(margin) = number(arguments, "fill_margin_mm") {
                         operation.params.fill_margin_mm = margin;
                     }
@@ -2470,6 +2476,8 @@ fn tool_definitions() -> Vec<Value> {
                 "passes": {"type": "integer"},
                 "line_interval_mm": {"type": "number"},
                 "fill_angle_degrees": {"type": "number"},
+                "fill_angle_increment_degrees": {"type": "number"},
+                "fill_pass_count": {"type": "integer", "minimum": 1, "maximum": 100},
                 "fill_margin_mm": {"type": "number"},
                 "fill_offset_mm": {"type": "number"},
                 "fill_alternate": {"type": "boolean"},
@@ -3591,6 +3599,15 @@ fn apply_operation_params(
     }
     if let Some(angle) = values.get("fill_angle_degrees").and_then(Value::as_f64) {
         params.fill_angle_degrees = angle;
+    }
+    if let Some(v) = values
+        .get("fill_angle_increment_degrees")
+        .and_then(Value::as_f64)
+    {
+        params.fill_angle_increment_degrees = v;
+    }
+    if let Some(v) = values.get("fill_pass_count").and_then(Value::as_u64) {
+        params.fill_pass_count = u32::try_from(v).unwrap_or(u32::MAX);
     }
     if let Some(margin) = values.get("fill_margin_mm").and_then(Value::as_f64) {
         params.fill_margin_mm = margin;

@@ -109,6 +109,12 @@ pub struct OperationParams {
     /// Rotation of a linear fill, in degrees.
     #[serde(default)]
     pub fill_angle_degrees: f64,
+    /// Angle increment between fill passes, in degrees.
+    #[serde(default)]
+    pub fill_angle_increment_degrees: f64,
+    /// Number of fill passes at incrementing angles.
+    #[serde(default = "default_fill_pass_count")]
+    pub fill_pass_count: u32,
     /// Reverse every other fill line.
     #[serde(default = "default_true")]
     pub fill_alternate: bool,
@@ -210,6 +216,10 @@ fn default_one() -> f64 {
     1.0
 }
 
+fn default_fill_pass_count() -> u32 {
+    1
+}
+
 fn default_cut_color() -> String {
     "#000000".to_string()
 }
@@ -266,6 +276,16 @@ impl OperationParams {
             "Fill angle",
             format!("{:.0}°", self.fill_angle_degrees),
             format!("{:.0}°", target.fill_angle_degrees),
+        );
+        push(
+            "Fill angle increment",
+            format!("{:.0}°", self.fill_angle_increment_degrees),
+            format!("{:.0}°", target.fill_angle_increment_degrees),
+        );
+        push(
+            "Fill passes",
+            self.fill_pass_count.to_string(),
+            target.fill_pass_count.to_string(),
         );
         push(
             "Alternating fill",
@@ -404,6 +424,8 @@ impl Default for OperationParams {
             passes: 1,
             line_interval_mm: 0.1,
             fill_angle_degrees: 0.0,
+            fill_angle_increment_degrees: 0.0,
+            fill_pass_count: 1,
             fill_alternate: true,
             fill_margin_mm: 0.0,
             fill_offset_mm: 0.0,
@@ -516,6 +538,12 @@ fn validate_params(params: &OperationParams) -> Result<(), String> {
     }
     if !params.fill_angle_degrees.is_finite() {
         return Err("fill angle must be finite".to_string());
+    }
+    if !params.fill_angle_increment_degrees.is_finite() {
+        return Err("fill angle increment must be finite".to_string());
+    }
+    if params.fill_pass_count == 0 || params.fill_pass_count > 100 {
+        return Err("fill pass count must be between 1 and 100".to_string());
     }
     if !params.fill_margin_mm.is_finite() || params.fill_margin_mm < 0.0 {
         return Err("fill margin must be zero or positive".to_string());
