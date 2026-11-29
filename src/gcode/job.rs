@@ -4536,8 +4536,54 @@ mod tests {
             cuts.iter().any(|power| (*power - 50.0).abs() < 1e-9),
             "level zero did not burn at the minimum: {cuts:?}"
         );
+        assert!(
+            cuts.iter().all(|power| *power <= 200.0 + 1e-9),
+            "a level went above the maximum: {cuts:?}"
+        );
+        assert!(
+            cuts.iter().any(|power| (*power - 200.0).abs() < 1e-9),
+            "the brightest level did not burn at the maximum: {cuts:?}"
+        );
         let (text, _) = render_job(&document, &JobOptions::default()).unwrap();
         assert!(text.contains("S50-S200"), "{text}");
+        // Every S written to the job (apart from laser-off S0) stays inside
+        // the [minimum, maximum] range, and both ends actually occur.
+        let emitted: Vec<f64> = text
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with('('))
+            .filter_map(|line| {
+                if let Some(rest) = line.strip_prefix('S') {
+                    if rest
+                        .chars()
+                        .all(|character| character.is_ascii_digit() || character == '.')
+                    {
+                        return rest.parse().ok().filter(|power: &f64| *power > 0.0);
+                    }
+                }
+                let rest = line.split_once(" S")?.1;
+                let digits: String = rest
+                    .chars()
+                    .take_while(|character| character.is_ascii_digit() || *character == '.')
+                    .collect();
+                digits.parse().ok()
+            })
+            .collect();
+        assert!(!emitted.is_empty(), "the job wrote no power: {text}");
+        assert!(
+            emitted
+                .iter()
+                .all(|power| *power >= 50.0 - 1e-9 && *power <= 200.0 + 1e-9),
+            "an emitted S left the [50, 200] range: {emitted:?}"
+        );
+        assert!(
+            emitted.iter().any(|power| (*power - 50.0).abs() < 1e-9),
+            "the floor was not written to G-code: {emitted:?}"
+        );
+        assert!(
+            emitted.iter().any(|power| (*power - 200.0).abs() < 1e-9),
+            "the ceiling was not written to G-code: {emitted:?}"
+        );
         let _ = std::fs::remove_file(&path);
     }
 

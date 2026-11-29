@@ -7217,3 +7217,13 @@ fn g01_overcut_controls_are_present_in_operations_ui() {
     assert!(source.contains("OvercutUnit::all()"));
     assert!(source.contains("Continue past the closing point"));
 }
+
+#[test]
+fn g02_power_range_controls_are_present_in_operations_ui() {
+    // G-02: the cut window must expose the maximum and the optional minimum.
+    let source = include_str!("dialogs_operations.rs");
+    assert!(source.contains("Max power (%)"));
+    assert!(source.contains("Min power (%)"));
+    assert!(source.contains("\"Power range\""));
+    assert!(source.contains("&mut operation.params.min_power"));
+}

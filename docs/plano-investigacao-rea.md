@@ -60,7 +60,7 @@ que já se sabe que faltam e servem para dimensionar os lotes.
 | ID | Área | O que a referência tem | Estado no BeamBurin | Onde investigar |
 |---|---|---|---|---|
 | G-01 | Contornos fechados | **Sobrecorte (%)**: na última passagem, continua a cortar para além do ponto final | **Implementado no âmbito observável**: `overcut` em mm ou %, emitido uma só vez depois das passagens; 0 reproduz o G-code atual; negativo recusado; teste mede a extensão a partir do ponto de fecho | REA estático (campo no diálogo de operação) + runtime para medir a fórmula |
-| G-02 | Potência | **Potência mínima e máxima** com limitação por operação | Ausente: `min_power`/`max_power` = 0; só `power` e `constant_power` | REA + runtime no worker (ver quantização de S) |
+| G-02 | Potência | **Potência mínima e máxima** com limitação por operação | **Implementado no âmbito observável**: `min_power` opcional por operação; `power` é o teto; S nunca sai de [mín, máx]; mínimo > máximo recusado; projeto antigo sem o campo inalterado | REA + runtime no worker (ver quantização de S) |
 | G-03 | Corte | **Modo de perfuração**: alterna cortar/não cortar (corte tracejado) | **Implementado no âmbito observável**: `perforation` com comprimento/intervalo por operação, traços ancorados no início, tabs com precedência e padrão maior que o contorno vira um traço com aviso; UI/MCP/persistência e testes de traços | REA (parâmetros) + runtime (espaçamento real no G-code) |
 | G-04 | Ordem | **Prioridade por objeto** («desenhar este objeto primeiro») e diálogo de **otimização de corte** (ordem, ida e volta, viagens) | **Parcial/implementado no âmbito observável**: opções de trabalho expostas (velocidade de deslocação, ordenação assistida, deslocar para origem, origem, remover sobreposições) em UI/MCP/preset; remoção de sobreposições corta troços colineares cobertos uma só vez por operação/potência. Prioridade por objeto e «por direção» ficam para observação de runtime (sem semântica inventada). | REA + runtime (comparar ordem de saída em desenho de teste) |
 
@@ -381,7 +381,7 @@ de runtime (F3); até lá ficam como desconhecidos e não se inventam.
 | G-26 | ausente | **presente/confirmado** — editar e achatar array existem com UI/MCP; teste G-26 cobre edição+flatten+contagem |
 | G-19 | ausente | **implementado no âmbito observável** — crop retangular e crop por caminho (aplicar, remover, achatar) com undo; teste de pixels |
 | G-20 | ausente | **parcial** — converter em caminho existe; faltam bitmap e corte |
-| G-02 | ausente | **parcial** — um só campo de potência, etiquetado como máximo |
+| G-02 | ausente | **implementado no âmbito observável** — `power` é o máximo e `min_power` opcional forma a gama; verificação de S em [mín, máx] |
 | G-04 | parcial | **parcial/implementado no âmbito observável** — opções de trabalho expostas; remoção de sobreposições por operação/potência; prioridade por objeto/«por direção» adiada à observação runtime |
 | G-24 | parcial | **parcial** — remoção existe no núcleo e no MCP; a UI só relata |
 | G-11 | ausente | **implementado no âmbito observável** — toolbar contextual de edição de nós expõe as operações de nó já existentes (sem semântica nova), com teste de regressão |
@@ -393,7 +393,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 | ID | Item | Estado | Critério de aceitação |
 |---|---|---|---|
 | G-01 | Sobrecorte em contornos fechados | implementado (mm ou %) | Com sobrecorte S>0, a última passagem excede o fecho em S mm ou S% do perímetro; S=0 reproduz o G-code atual; negativo é rejeitado; teste mede comprimento e coordenadas |
-| G-02 | Potência mínima e máxima | parcial (um campo) | O job nunca escreve S fora de [mín, máx]; mínimo > máximo é rejeitado; omissão igual à potência atual; projeto antigo abre com mín = máx; teste verifica S e validação |
+| G-02 | Potência mínima e máxima | **implementado no âmbito observável** | O job nunca escreve S fora de [mín, máx]; mínimo > máximo é rejeitado; omissão igual à potência atual; projeto antigo abre com mín = máx; teste verifica S e validação |
 | G-03 | Modo de perfuração | **implementado no âmbito observável** | Ligado, alterna corte e deslocamento segundo comprimento e intervalo; desligado, G-code idêntico; teste conta segmentos e mede cada traço |
 | G-16 | Sub-camadas por entrada de corte | **implementado** | Cada entrada pode ter sub-camadas independentes (cópia dos parâmetros); duplicar/remover; remover todas volta ao comportamento de camada única; ordem preservada no job e no G-code; round-trip, ordem, desativada ignorada, regressão sem sub-camadas |
 | G-17 | Cut-through no início e no fim | **implementado (assunção F3)** | Valor > 0 acrescenta esse comprimento em cada extremidade; 0 desliga; sem observação F3, assume-se extensão reta independente de lead-in/out e documenta-se; teste mede o extra e regressão com 0 |
@@ -555,6 +555,10 @@ comentário mostra `Smin-Smax` e o diálogo ganhou «Min power (%)» com a casin
 `a_minimum_power_leaves_vector_cuts_at_the_maximum`,
 `minimum_above_maximum_is_rejected`,
 `a_project_without_the_field_opens_and_cuts_as_before`.
+O teste de gravação em cinzentos verifica o teto e o piso: todos os S emitidos
+(exceto S0 de laser desligado) ficam em [50, 200] e ambos os extremos aparecem;
+a UI expõe «Max power (%)» e «Min power (%)» com a casinha «Power range», com
+guarda em `src/app/tests.rs`.
 
 **G-03 implementado.** `OperationParams` ganhou `perforation: bool` (omissão
 `false`) e `perforation_length_mm`/`perforation_gap_mm` (omissão 1 mm), todos
