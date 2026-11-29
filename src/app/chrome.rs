@@ -1149,6 +1149,24 @@ impl BeamBurinApp {
                         ui.close();
                     }
                     if ui
+                        .add_enabled(enabled, icons::widget(ui, Icon::Image, "Convert to bitmap"))
+                        .clicked()
+                    {
+                        match self.editor.convert_selection_to_bitmap(300.0) {
+                            Ok(id) => self.status = format!("Converted selection to bitmap ({id})"),
+                            Err(err) => self.status = err.to_string(),
+                        }
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(enabled, icons::widget(ui, Icon::Operations, "Convert to cut"))
+                        .clicked()
+                    {
+                        let changed = self.editor.convert_selection_to_cut();
+                        self.status = format!("Converted {changed} operation(s) to cut");
+                        ui.close();
+                    }
+                    if ui
                         .add_enabled(enabled, icons::widget(ui, Icon::Rectangle, "Corner radius..."))
                         .clicked()
                     {

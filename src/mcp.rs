@@ -1597,6 +1597,22 @@ impl McpServer {
                     "outlines": report.outlines
                 }))
             }
+            "convert_to_path" => {
+                self.select_scope(arguments)?;
+                let count = self.editor.convert_selection_to_paths();
+                Ok(json!({"converted": count}))
+            }
+            "convert_to_bitmap" => {
+                self.select_scope(arguments)?;
+                let dpi = number(arguments, "dpi").unwrap_or(300.0);
+                let id = self.editor.convert_selection_to_bitmap(dpi)?;
+                Ok(json!({"image_id": id}))
+            }
+            "convert_to_cut" => {
+                self.select_scope(arguments)?;
+                let changed = self.editor.convert_selection_to_cut();
+                Ok(json!({"operations_changed": changed}))
+            }
             "repeat" => {
                 let mode = match string(arguments, "mode").as_deref().unwrap_or("linear") {
                     "linear" => crate::editor::RepeatMode::Linear,
@@ -2888,6 +2904,28 @@ fn tool_definitions() -> Vec<Value> {
         tool_with(
             "break_apart",
             "Release holes and convert text to outlines.",
+            json!({"type": "object", "properties": {
+                "ids": {"type": "array", "items": {"type": "string"}}
+            }}),
+        ),
+        tool_with(
+            "convert_to_path",
+            "Convert selected rectangles and ellipses to paths.",
+            json!({"type": "object", "properties": {
+                "ids": {"type": "array", "items": {"type": "string"}}
+            }}),
+        ),
+        tool_with(
+            "convert_to_bitmap",
+            "Rasterize the selection into one bitmap image at the given DPI.",
+            json!({"type": "object", "properties": {
+                "ids": {"type": "array", "items": {"type": "string"}},
+                "dpi": {"type": "number"}
+            }}),
+        ),
+        tool_with(
+            "convert_to_cut",
+            "Change selected objects' operations/layers to OutlineCutting (cut mode).",
             json!({"type": "object", "properties": {
                 "ids": {"type": "array", "items": {"type": "string"}}
             }}),

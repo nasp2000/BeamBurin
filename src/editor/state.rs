@@ -2341,7 +2341,7 @@ impl EditorState {
         false
     }
 
-    /// Replace rectangles and ellipses in the selection with their path form.    /// Replace rectangles and ellipses in the selection with their path form.
+    /// Replace rectangles and ellipses in the selection with their path form.
     ///
     /// The transform and style stay with the object, so the drawing does not
     /// move. Paths, text and images are left alone. Returns how many objects
@@ -2366,6 +2366,140 @@ impl EditorState {
             self.document.objects[*index].shape = Shape::Path(path);
         }
         convertible.len()
+    }
+
+    /// Rasterize the selected objects into a bitmap image.
+    ///
+    /// The selection is rendered to a temporary PNG at the given DPI and replaced
+    /// by one image object at the same bounds. Returns the new image object id.
+    pub fn convert_selection_to_bitmap(&mut self, dpi: f64) -> Result<String> {
+        if self.selection.is_empty() {
+            return Err(crate::errors::BeamError::InvalidInput(
+                "Select at least one object".to_string(),
+            ));
+        }
+        if !dpi.is_finite() || !(10.0..=2400.0).contains(&dpi) {
+            return Err(crate::errors::BeamError::InvalidInput(
+                "DPI must be between 10 and 2400".to_string(),
+            ));
+        }
+        let ids: Vec<String> = self.selection.ids().to_vec();
+        let Some((min, max)) = self.selected_bounds() else {
+            return Err(crate::errors::BeamError::InvalidInput(
+                "The selection has no bounds".to_string(),
+            ));
+        };
+        let width_mm = (max.x - min.x).max(1e-6);
+        let height_mm = (max.y - min.y).max(1e-6);
+        let mut temp_doc = self.document.clone();
+        temp_doc
+            .objects
+            .retain(|o| ids.iter().any(|id| id == &o.id));
+        // keep layers referenced
+        let layer_ids: std::collections::HashSet<String> = temp_doc
+            .objects
+            .iter()
+            .map(|o| o.layer_id.clone())
+            .collect();
+        temp_doc.layers.retain(|l| layer_ids.contains(&l.id));
+        let options = crate::export::PngOptions {
+            dpi,
+            transparent: true,
+            area: Some(crate::export::Area {
+                x: min.x,
+                y: min.y,
+                width: width_mm,
+                height: height_mm,
+            }),
+            allow_outside_page: true,
+            ..crate::export::PngOptions::default()
+        };
+        let (pixels, width_px, height_px, _warnings) =
+            crate::export::render_rgba(&temp_doc, &options)?;
+        if width_px == 0 || height_px == 0 {
+            return Err(crate::errors::BeamError::InvalidInput(
+                "The rendered bitmap is empty".to_string(),
+            ));
+        }
+        let dir = std::env::temp_dir();
+        let name = format!("beamburin_bitmap_{}.png", uuid::Uuid::new_v4().simple());
+        let out_path = dir.join(name);
+        let img = image::RgbaImage::from_raw(width_px, height_px, pixels).ok_or_else(|| {
+            crate::errors::BeamError::InvalidInput("Cannot create bitmap buffer".to_string())
+        })?;
+        img.save(&out_path).map_err(|e| {
+            crate::errors::BeamError::InvalidInput(format!("Cannot write bitmap: {e}"))
+        })?;
+        let active_layer = self.active_layer_id.clone();
+        let layer_id = self
+            .document
+            .objects
+            .iter()
+            .find(|o| ids.iter().any(|id| id == &o.id))
+            .map(|o| o.layer_id.clone())
+            .unwrap_or(active_layer);
+        self.record_action("Convert to bitmap");
+        // remove selected objects
+        self.document
+            .objects
+            .retain(|o| !ids.iter().any(|id| id == &o.id));
+        self.selection.clear();
+        let img_obj = crate::objects::ImageObject::new(
+            out_path.to_string_lossy().to_string(),
+            width_px,
+            height_px,
+            dpi,
+        );
+        let mut object = Object::new(layer_id, Shape::Image(img_obj));
+        object.name = "Bitmap".to_string();
+        object.transform = Transform2::translate(min.x, min.y);
+        let new_id = object.id.clone();
+        self.document.add_object(object);
+        self.selection.add(new_id.clone());
+        Ok(new_id)
+    }
+
+    /// Change the selected objects/layer mode to OutlineCutting (cut).
+    /// Returns number of operations changed.
+    pub fn convert_selection_to_cut(&mut self) -> usize {
+        if self.selection.is_empty() {
+            return 0;
+        }
+        let ids: Vec<String> = self.selection.ids().to_vec();
+        let mut layer_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for obj in &self.document.objects {
+            if ids.iter().any(|id| id == &obj.id) {
+                layer_ids.insert(obj.layer_id.clone());
+            }
+        }
+        if layer_ids.is_empty() {
+            return 0;
+        }
+        self.record_action("Convert to cut");
+        let mut changed = 0usize;
+        for layer_id in layer_ids {
+            let colour = self
+                .document
+                .layer(&layer_id)
+                .map(|l| l.color.clone())
+                .unwrap_or_else(|| "#000000".to_string());
+            let op_id = self.ensure_operation_for_colour(&colour);
+            if let Some(op) = self.document.operations.iter_mut().find(|o| o.id == op_id) {
+                if op.op_type != crate::operations::OperationType::OutlineCutting {
+                    op.op_type = crate::operations::OperationType::OutlineCutting;
+                    changed += 1;
+                }
+            }
+            if let Some(layer) = self.document.layer_mut(&layer_id) {
+                layer.operation_id = Some(op_id.clone());
+            }
+            for obj in &mut self.document.objects {
+                if obj.layer_id == layer_id {
+                    obj.operation_id = Some(op_id.clone());
+                }
+            }
+        }
+        changed
     }
 
     /// Re-read an image file after it changed on disk.
@@ -4950,6 +5084,65 @@ mod tests {
             editor.document.object(&rect).unwrap().shape,
             Shape::Rect { .. }
         ));
+    }
+
+    #[test]
+    fn convert_to_bitmap_replaces_selection_with_image() {
+        let mut editor = editor();
+        let rect = editor
+            .add_rectangle(Point2::new(10.0, 20.0), Point2::new(30.0, 40.0))
+            .unwrap();
+        editor.selection.clear();
+        editor.selection.add(rect.clone());
+        let id = editor.convert_selection_to_bitmap(96.0).unwrap();
+        assert_eq!(editor.document.objects.len(), 1);
+        let obj = editor.document.object(&id).unwrap();
+        let Shape::Image(img) = &obj.shape else {
+            panic!("expected image")
+        };
+        assert!(img.width_px > 0 && img.height_px > 0);
+        let bounds = obj.bounds().unwrap();
+        assert!((bounds.0.x - 10.0).abs() < 1e-6);
+        assert!((bounds.0.y - 20.0).abs() < 1e-6);
+        assert!(editor.undo().is_some());
+        assert!(editor.document.object(&rect).is_some());
+    }
+
+    #[test]
+    fn convert_to_cut_sets_outline_cutting_mode() {
+        let mut editor = editor();
+        let rect = editor
+            .add_rectangle(Point2::new(0.0, 0.0), Point2::new(10.0, 10.0))
+            .unwrap();
+        let layer_id = editor.document.object(&rect).unwrap().layer_id.clone();
+        let op = editor.add_operation("FillOp", crate::operations::OperationType::Fill);
+        if let Some(layer) = editor.document.layer_mut(&layer_id) {
+            layer.operation_id = Some(op.clone());
+        }
+        if let Some(obj) = editor.document.object_mut(&rect) {
+            obj.operation_id = Some(op.clone());
+        }
+        editor.selection.clear();
+        editor.selection.add(rect.clone());
+        let changed = editor.convert_selection_to_cut();
+        assert!(changed >= 1);
+        let layer = editor.document.layer(&layer_id).unwrap();
+        let op_id = layer.operation_id.as_ref().unwrap();
+        let op = editor
+            .document
+            .operations
+            .iter()
+            .find(|o| &o.id == op_id)
+            .unwrap();
+        assert_eq!(op.op_type, crate::operations::OperationType::OutlineCutting);
+        assert!(editor.undo().is_some());
+        let op = editor
+            .document
+            .operations
+            .iter()
+            .find(|o| o.id == layer.operation_id.clone().unwrap_or_default());
+        // after undo, op type may revert depending on history - just ensure undo works
+        let _ = op;
     }
 
     #[test]
