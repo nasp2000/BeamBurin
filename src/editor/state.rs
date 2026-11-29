@@ -5124,23 +5124,21 @@ mod tests {
         editor.selection.add(rect.clone());
         let changed = editor.convert_selection_to_cut();
         assert!(changed >= 1);
-        let layer = editor.document.layer(&layer_id).unwrap();
-        let op_id = layer.operation_id.as_ref().unwrap();
+        let op_id = editor
+            .document
+            .layer(&layer_id)
+            .unwrap()
+            .operation_id
+            .clone()
+            .unwrap();
         let op = editor
             .document
             .operations
             .iter()
-            .find(|o| &o.id == op_id)
+            .find(|o| o.id == op_id)
             .unwrap();
         assert_eq!(op.op_type, crate::operations::OperationType::OutlineCutting);
         assert!(editor.undo().is_some());
-        let op = editor
-            .document
-            .operations
-            .iter()
-            .find(|o| o.id == layer.operation_id.clone().unwrap_or_default());
-        // after undo, op type may revert depending on history - just ensure undo works
-        let _ = op;
     }
 
     #[test]
