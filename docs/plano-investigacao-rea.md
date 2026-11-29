@@ -61,7 +61,7 @@ que já se sabe que faltam e servem para dimensionar os lotes.
 |---|---|---|---|---|
 | G-01 | Contornos fechados | **Sobrecorte (%)**: na última passagem, continua a cortar para além do ponto final | Ausente: `grep overcut src/` = 0 | REA estático (campo no diálogo de operação) + runtime para medir a fórmula |
 | G-02 | Potência | **Potência mínima e máxima** com limitação por operação | Ausente: `min_power`/`max_power` = 0; só `power` e `constant_power` | REA + runtime no worker (ver quantização de S) |
-| G-03 | Corte | **Modo de perfuração**: alterna cortar/não cortar (corte tracejado) | Ausente: `perforat` = 0 | REA (parâmetros) + runtime (espaçamento real no G-code) |
+| G-03 | Corte | **Modo de perfuração**: alterna cortar/não cortar (corte tracejado) | **Implementado no âmbito observável**: `perforation` com comprimento/intervalo por operação, traços ancorados no início, tabs com precedência e padrão maior que o contorno vira um traço com aviso; UI/MCP/persistência e testes de traços | REA (parâmetros) + runtime (espaçamento real no G-code) |
 | G-04 | Ordem | **Prioridade por objeto** («desenhar este objeto primeiro») e diálogo de **otimização de corte** (ordem, ida e volta, viagens) | **Parcial/implementado no âmbito observável**: opções de trabalho expostas (velocidade de deslocação, ordenação assistida, deslocar para origem, origem, remover sobreposições) em UI/MCP/preset; remoção de sobreposições corta troços colineares cobertos uma só vez por operação/potência. Prioridade por objeto e «por direção» ficam para observação de runtime (sem semântica inventada). | REA + runtime (comparar ordem de saída em desenho de teste) |
 
 ### P1 — funcionalidade visível em falta
@@ -394,7 +394,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 |---|---|---|---|
 | G-01 | Sobrecorte em contornos fechados | implementado (mm ou %) | Com sobrecorte S>0, a última passagem excede o fecho em S mm ou S% do perímetro; S=0 reproduz o G-code atual; negativo é rejeitado; teste mede comprimento e coordenadas |
 | G-02 | Potência mínima e máxima | parcial (um campo) | O job nunca escreve S fora de [mín, máx]; mínimo > máximo é rejeitado; omissão igual à potência atual; projeto antigo abre com mín = máx; teste verifica S e validação |
-| G-03 | Modo de perfuração | ausente | Ligado, alterna corte e deslocamento segundo comprimento e intervalo; desligado, G-code idêntico; teste conta segmentos e mede cada traço |
+| G-03 | Modo de perfuração | **implementado no âmbito observável** | Ligado, alterna corte e deslocamento segundo comprimento e intervalo; desligado, G-code idêntico; teste conta segmentos e mede cada traço |
 | G-16 | Sub-camadas por entrada de corte | **implementado** | Cada entrada pode ter sub-camadas independentes (cópia dos parâmetros); duplicar/remover; remover todas volta ao comportamento de camada única; ordem preservada no job e no G-code; round-trip, ordem, desativada ignorada, regressão sem sub-camadas |
 | G-17 | Cut-through no início e no fim | **implementado (assunção F3)** | Valor > 0 acrescenta esse comprimento em cada extremidade; 0 desliga; sem observação F3, assume-se extensão reta independente de lead-in/out e documenta-se; teste mede o extra e regressão com 0 |
 | G-04 | Prioridade por objeto e otimização | **implementado no âmbito observável** | Opções de trabalho expostas (velocidade de deslocação, ordenação assistida, deslocar para a origem, origem, remover sobreposições) em UI/MCP/preset; remoção de sobreposições corta cada troço colinear coberto uma só vez por operação/potência; prioridade por objeto e «por direção» ficam para a observação de runtime (documentado, sem semântica inventada); testes comparam comprimentos e sequência |
@@ -569,6 +569,9 @@ Desligado, o G-code fica byte a byte igual. Testes:
 `a_pattern_longer_than_the_contour_cuts_it_once`,
 `perforation_off_keeps_the_current_gcode`,
 `perforation_requires_positive_length_and_gap`.
+O teste de alternância conta os cinco traços de uma linha de 10 mm a 1/1 e
+mede cada um (1 mm), além do total cortado (5 mm); a UI expõe o interruptor e
+ambos os campos, com guarda em `src/app/tests.rs`.
 
 ---
 

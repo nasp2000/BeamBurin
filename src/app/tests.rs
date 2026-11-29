@@ -7196,3 +7196,14 @@ fn g27_passthrough_tooltip_is_present_in_operations_ui() {
     assert!(source.contains("no separate image pass-through output in G-code"));
     assert!(source.contains("grayscale engraving with variable power is the equivalent"));
 }
+
+#[test]
+fn g03_perforation_controls_are_present_in_operations_ui() {
+    // G-03: the cut window must expose the switch and both pattern fields.
+    let source = include_str!("dialogs_operations.rs");
+    assert!(source.contains("&mut operation.params.perforation"));
+    assert!(source.contains("&mut operation.params.perforation_length_mm"));
+    assert!(source.contains("&mut operation.params.perforation_gap_mm"));
+    assert!(source.contains("Perforation length (mm)"));
+    assert!(source.contains("Perforation gap (mm)"));
+}

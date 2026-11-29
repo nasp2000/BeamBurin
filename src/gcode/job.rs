@@ -3575,21 +3575,22 @@ mod tests {
             },
         );
         assert!(!exceeded);
-        let cuts = toolpath
-            .moves
-            .iter()
-            .filter(|movement| movement.kind == MoveKind::Cut)
-            .count();
-        assert_eq!(cuts, 5, "a 10 mm line at 1/1 has five strokes");
-        let cut: f64 = toolpath
+        let strokes: Vec<f64> = toolpath
             .moves
             .windows(2)
             .filter(|pair| pair[1].kind == MoveKind::Cut)
             .map(|pair| {
                 Point2::new(pair[0].x, pair[0].y).distance(Point2::new(pair[1].x, pair[1].y))
             })
-            .sum();
-        assert!((cut - 5.0).abs() < 1e-9, "{cut}");
+            .collect();
+        assert_eq!(strokes.len(), 5, "a 10 mm line at 1/1 has five strokes");
+        for (index, length) in strokes.iter().enumerate() {
+            assert!(
+                (*length - 1.0).abs() < 1e-9,
+                "stroke {index} measures {length} mm, expected 1 mm"
+            );
+        }
+        assert!((strokes.iter().sum::<f64>() - 5.0).abs() < 1e-9);
     }
 
     #[test]
