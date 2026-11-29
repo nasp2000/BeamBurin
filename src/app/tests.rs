@@ -7085,7 +7085,8 @@ fn node_edit_toolbar_exposes_existing_node_operations() {
     let object = crate::document::Object::new(layer, crate::document::Shape::Path(path));
     let id = object.id.clone();
     app.editor.document.objects.push(object);
-    app.editor.selection.select_single(id.clone());
+    app.editor.selection.clear();
+    app.editor.selection.add(id.clone());
     app.editor.begin_node_edit(&id).expect("enter node editing");
 
     let mut harness = ui_harness(app);
