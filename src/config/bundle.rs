@@ -116,13 +116,15 @@ mod tests {
     fn sample_bundle() -> ConfigBundle {
         let mut preferences = AppPreferences::default();
         preferences.general.theme = "light".to_string();
-        preferences.general.grid_spacing_mm = 12.5;
+        preferences.drawing.grid_spacing_mm = 12.5;
 
         let mut profiles = ProfileLibrary::with_builtins();
         profiles.materials[0].name = "Bundle material".to_string();
 
         let mut art_library = ArtLibrary::empty();
-        art_library.add(ArtItem::new("Box", Vec::new())).unwrap();
+        art_library
+            .add_item(ArtItem::new("Box", Vec::new()))
+            .unwrap();
 
         let mut machines = MachineLibrary::default();
         machines
