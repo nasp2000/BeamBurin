@@ -685,6 +685,7 @@ mod tests {
                 dpi: 96.0,
                 settings: crate::objects::ImageSettings::default(),
                 crop: None,
+                crop_paths: Vec::new(),
                 mask_colours: Vec::new(),
                 mask_tolerance: 24,
                 mask_paths: Vec::new(),

@@ -558,7 +558,7 @@ mod tests {
         // left half white (no burn), right half outside crop -> excluded (no burn)
         // so no burned pixels at all in this synthetic image? left half is white=255 -> no burn.
         // Let's use a different fixture: all black
-        assert!(bmp.burned_count() == 0);
+        assert!(bmp.burned() == 0);
 
         assert!(editor.undo().is_some());
         let obj = editor.document.object(&image_id).unwrap();
@@ -601,7 +601,7 @@ mod tests {
             panic!()
         };
         let bmp = crate::raster::process_object(std::path::Path::new(&img.path), img).unwrap();
-        let burned = bmp.burned_count();
+        let burned = bmp.burned();
         // only left half should burn: ~50*50 = 2500, allow tolerance for edge sampling
         assert!(burned > 2000 && burned < 3000, "burned={burned}");
 

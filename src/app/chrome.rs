@@ -737,7 +737,7 @@ impl BeamBurinApp {
                         if let Some(id) = &image_id {
                             match self.editor.flatten_image_crop(id) {
                                 Ok(path) => {
-                                    self.status = format!("Flattened crop to {}", path);
+                                    self.status = format!("Flattened crop to {path}");
                                 }
                                 Err(error) => self.status = error,
                             }
