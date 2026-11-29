@@ -7225,5 +7225,5 @@ fn g02_power_range_controls_are_present_in_operations_ui() {
     assert!(source.contains("Max power (%)"));
     assert!(source.contains("Min power (%)"));
     assert!(source.contains("\"Power range\""));
-    assert!(source.contains("&mut operation.params.min_power"));
+    assert!(source.contains("operation.params.min_power = Some(value)"));
 }
