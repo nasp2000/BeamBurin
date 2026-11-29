@@ -114,6 +114,8 @@ mod tests {
     }
 
     fn sample_bundle() -> ConfigBundle {
+        use crate::document::{Object, Shape};
+
         let mut preferences = AppPreferences::default();
         preferences.general.theme = "light".to_string();
         preferences.drawing.grid_spacing_mm = 12.5;
@@ -122,8 +124,16 @@ mod tests {
         profiles.materials[0].name = "Bundle material".to_string();
 
         let mut art_library = ArtLibrary::empty();
+        let obj = Object::new(
+            "layer",
+            Shape::Rect {
+                width: 10.0,
+                height: 5.0,
+                corner_radius: 0.0,
+            },
+        );
         art_library
-            .add_item(ArtItem::new("Box", Vec::new()))
+            .add_item(ArtItem::new("Box", vec![obj]))
             .unwrap();
 
         let mut machines = MachineLibrary::default();
