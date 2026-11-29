@@ -344,7 +344,7 @@ Números medidos:
 | G-22 | Espelhar sobre uma linha | ausente (só flip H/V) |
 | G-23 | Mover para as oito âncoras da página | **implementado no âmbito observável**: 8 âncoras (cantos/lados) com margem; núcleo+MCP+testes de coordenadas |
 | G-24 | Eliminar formas duplicadas na UI | **implementado no âmbito observável**: relatório de duplicadas com pré-visualização e ação “Remove duplicates” (chama remoção existente) com undo; teste de UI |
-| G-25 | *Fillet* de cantos | ausente |
+| G-25 | *Fillet* de cantos | **implementado no âmbito observável**: fillet de todos os cantos em retângulos/polilinhas (inclui internos) com raio; raio maior que lado rejeitado; MCP+testes geométricos |
 | G-26 | Editar e achatar array paramétrico | ausente |
 | G-27 | *Pass-through* de imagem | ausente |
 | G-28 | *Dot mode* vetorial, distinto da perfuração | ausente |
@@ -417,7 +417,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 | G-21 | Cortes por último | **implementado no âmbito observável** | Opção `cuts_last` coloca operações OutlineCutting depois das de gravação/fill na ordem de execução; UI/MCP/preset; teste de sequência |
 | G-23 | Mover para as oito âncoras da página | **implementado no âmbito observável** | Mover seleção para 8 âncoras da página com margem; MCP; testes de coordenadas nos cantos e lados |
 | G-24 | Eliminar duplicadas na UI | **implementado no âmbito observável** | Relatório Find duplicates com pré-visualização e botão Remove duplicates que chama remoção existente; undo; teste de UI |
-| G-25 | *Fillet* de cantos | ausente | Arredondar cantos com raio, incluindo internos, e remover; raio maior que o lado é rejeitado; teste geométrico |
+| G-25 | *Fillet* de cantos | **implementado no âmbito observável** | Arredondar cantos com raio, incluindo internos; raio maior que o lado é rejeitado; MCP+testes geométricos |
 | G-29 | *Bundles* de configuração | ausente | Pacote com preferências e bibliotecas, com versão e validação; round-trip e ficheiro corrompido testados |
 | G-30 | Destacar formas da camada | ausente | Destaque temporário sem alterar o documento; teste de estado |
 | G-31 | Mover a seleção em conjunto | ausente | Mover em H ou V mantendo distâncias relativas; teste de coordenadas |

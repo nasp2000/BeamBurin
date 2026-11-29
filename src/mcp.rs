@@ -1279,6 +1279,15 @@ impl McpServer {
                     "axis": [[a.x, a.y], [b.x, b.y]]
                 }))
             }
+            "fillet_selection" => {
+                self.select_scope(arguments)?;
+                let radius = positive(arguments, "radius")?;
+                let changed = self
+                    .editor
+                    .fillet_selection(radius)
+                    .map_err(BeamError::InvalidInput)?;
+                Ok(json!({"changed": changed, "radius": radius}))
+            }
             "two_point_rotate_scale" => {
                 self.select_scope(arguments)?;
                 let point = |key: &str| -> Result<crate::geometry::Point2> {
@@ -2891,6 +2900,14 @@ fn tool_definitions() -> Vec<Value> {
                     "required": ["x", "y"]
                 }}
             }, "required": ["line"]}),
+        ),
+        tool_with(
+            "fillet_selection",
+            "Fillet all corners of selected shapes with a radius in mm. Radius larger than a side is rejected.",
+            json!({"type": "object", "properties": {
+                "ids": {"type": "array", "items": {"type": "string"}},
+                "radius": {"type": "number"}
+            }, "required": ["radius"]}),
         ),
         tool_with(
             "two_point_rotate_scale",

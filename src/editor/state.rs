@@ -2341,6 +2341,106 @@ impl EditorState {
         false
     }
 
+    /// Fillet all corners of selected shapes with the given radius.
+    ///
+    /// Rectangles and closed/open polylines (line segments) are supported.
+    /// Returns `Err` when radius is invalid or larger than a side at any corner.
+    pub fn fillet_selection(&mut self, radius: f64) -> std::result::Result<usize, String> {
+        if !radius.is_finite() || radius <= 1e-9 {
+            return Err("fillet radius must be greater than zero".to_string());
+        }
+        let ids = self.selection.ids().to_vec();
+        if ids.is_empty() {
+            return Err("no selection".to_string());
+        }
+        // validate first
+        for id in &ids {
+            let Some(object) = self.document.object(id) else {
+                continue;
+            };
+            if object.locked {
+                continue;
+            }
+            match &object.shape {
+                Shape::Rect { width, height, .. } => {
+                    let max_r = width.min(*height) / 2.0;
+                    if radius > max_r + 1e-9 {
+                        return Err("fillet radius is larger than a side".to_string());
+                    }
+                }
+                Shape::Path(path) => {
+                    fillet_all_path_corners(path, radius)?;
+                }
+                _ => {}
+            }
+        }
+        self.record_action("Fillet corners");
+        let mut changed = 0usize;
+        for id in ids {
+            let Some(object) = self.document.object_mut(&id) else {
+                continue;
+            };
+            if object.locked {
+                continue;
+            }
+            let new_shape = match &object.shape {
+                Shape::Rect { width, height, .. } => {
+                    let mut p = Path::new();
+                    p.closed = true;
+                    let w = *width;
+                    let h = *height;
+                    let r = radius.min(w.min(h) / 2.0);
+                    let k = CORNER_K * r;
+                    // corners: bl(0,0), br(w,0), tr(w,h), tl(0,h) in local coords; but we want rounded
+                    let p0 = Point2::new(r, 0.0);
+                    let p1 = Point2::new(w - r, 0.0);
+                    let p2 = Point2::new(w, r);
+                    let p3 = Point2::new(w, h - r);
+                    let p4 = Point2::new(w - r, h);
+                    let p5 = Point2::new(r, h);
+                    let p6 = Point2::new(0.0, h - r);
+                    let p7 = Point2::new(0.0, r);
+                    p.push(Segment::Line { from: p0, to: p1 });
+                    p.push(Segment::Cubic(crate::geometry::CubicBezier {
+                        p0: p1,
+                        p1: Point2::new(w - r + k, 0.0),
+                        p2: Point2::new(w, r - k),
+                        p3: p2,
+                    }));
+                    p.push(Segment::Line { from: p2, to: p3 });
+                    p.push(Segment::Cubic(crate::geometry::CubicBezier {
+                        p0: p3,
+                        p1: Point2::new(w, h - r + k),
+                        p2: Point2::new(w - r + k, h),
+                        p3: p4,
+                    }));
+                    p.push(Segment::Line { from: p4, to: p5 });
+                    p.push(Segment::Cubic(crate::geometry::CubicBezier {
+                        p0: p5,
+                        p1: Point2::new(r - k, h),
+                        p2: Point2::new(0.0, h - r + k),
+                        p3: p6,
+                    }));
+                    p.push(Segment::Line { from: p6, to: p7 });
+                    p.push(Segment::Cubic(crate::geometry::CubicBezier {
+                        p0: p7,
+                        p1: Point2::new(0.0, r - k),
+                        p2: Point2::new(r - k, 0.0),
+                        p3: p0,
+                    }));
+                    Some(Shape::Path(p))
+                }
+                Shape::Path(path) => fillet_all_path_corners(path, radius).ok().map(Shape::Path),
+                _ => None,
+            };
+            if let Some(shape) = new_shape {
+                object.shape = shape;
+                changed += 1;
+            }
+        }
+        Ok(changed)
+    }
+
     /// Replace rectangles and ellipses in the selection with their path form.
     ///
     /// The transform and style stay with the object, so the drawing does not
@@ -4509,6 +4609,173 @@ fn point_in_polygon(point: Point2, polygon: &[Point2]) -> bool {
 /// Circle-to-cubic magic constant used for rounded corners.
 const CORNER_K: f64 = 0.552_284_749_830_793_6;
 
+/// Fillet all line-line corners of a closed/open polyline-like path.
+/// Returns `Err` when any corner cannot fit the radius.
+fn fillet_all_path_corners(path: &Path, radius: f64) -> std::result::Result<Path, String> {
+    let count = path.segments.len();
+    if count < 2 {
+        return Err("path has no corners to fillet".to_string());
+    }
+    if radius <= 1e-9 || !radius.is_finite() {
+        return Err("fillet radius must be greater than zero".to_string());
+    }
+
+    let is_filletable = |v: usize| -> bool {
+        if path.closed {
+            let incoming = (v + count - 1) % count;
+            matches!(path.segments[incoming], Segment::Line { .. })
+                && matches!(path.segments[v], Segment::Line { .. })
+        } else {
+            v > 0
+                && v < count
+                && matches!(path.segments[v - 1], Segment::Line { .. })
+                && matches!(path.segments[v], Segment::Line { .. })
+        }
+    };
+
+    let mut any = false;
+    let vmax = if path.closed { count } else { count + 1 };
+    for v in 0..vmax {
+        if is_filletable(v) {
+            any = true;
+            let (prev, corner, next) = if path.closed {
+                let incoming = (v + count - 1) % count;
+                (
+                    path.segments[incoming].start(),
+                    path.segments[incoming].end(),
+                    path.segments[v].end(),
+                )
+            } else {
+                (
+                    path.segments[v - 1].start(),
+                    path.segments[v - 1].end(),
+                    path.segments[v].end(),
+                )
+            };
+            let max_r = corner.distance(prev).min(corner.distance(next)) / 2.0;
+            if radius > max_r + 1e-9 {
+                return Err("fillet radius is larger than a side".to_string());
+            }
+        }
+    }
+    if !any {
+        return Err("no filletable corners found".to_string());
+    }
+
+    let mut out = Path::new();
+    out.closed = path.closed;
+
+    if !path.closed {
+        let mut current = path.segments[0].start();
+        for i in 0..count {
+            let seg = path.segments[i];
+            match seg {
+                Segment::Line { to, .. } => {
+                    let end_v = i + 1;
+                    if end_v < count && is_filletable(end_v) {
+                        let corner = to;
+                        let next_to = path.segments[end_v].end();
+                        let p0 = point_towards(corner, current, radius);
+                        let p3 = point_towards(corner, next_to, radius);
+                        let p1 = p0.add(corner.sub(p0).scale(CORNER_K));
+                        let p2 = p3.add(corner.sub(p3).scale(CORNER_K));
+                        if current.distance(p0) > 1e-9 {
+                            out.push(Segment::Line {
+                                from: current,
+                                to: p0,
+                            });
+                        }
+                        out.push(Segment::Cubic(crate::geometry::CubicBezier {
+                            p0,
+                            p1,
+                            p2,
+                            p3,
+                        }));
+                        current = p3;
+                    } else {
+                        if current.distance(to) > 1e-9 {
+                            out.push(Segment::Line { from: current, to });
+                        }
+                        current = to;
+                    }
+                }
+                other => {
+                    out.push(other);
+                    current = other.end();
+                }
+            }
+        }
+        return Ok(out);
+    }
+
+    let n = count;
+    let fillet_info = |v: usize| -> Option<(Point2, Point2, Point2)> {
+        if !is_filletable(v) {
+            return None;
+        }
+        let incoming = (v + n - 1) % n;
+        Some((
+            path.segments[incoming].start(),
+            path.segments[incoming].end(),
+            path.segments[v].end(),
+        ))
+    };
+    let mut current = if let Some((prev, corner, _)) = fillet_info(0) {
+        point_towards(corner, prev, radius)
+    } else {
+        path.segments[0].start()
+    };
+    let start = current;
+    for i in 0..n {
+        let v_next = (i + 1) % n;
+        let seg = path.segments[i];
+        match seg {
+            Segment::Line { .. } => {
+                if let Some((_prev, corner, next_to)) = fillet_info(v_next) {
+                    let p0 = point_towards(corner, current, radius);
+                    let p3 = point_towards(corner, next_to, radius);
+                    let p1 = p0.add(corner.sub(p0).scale(CORNER_K));
+                    let p2 = p3.add(corner.sub(p3).scale(CORNER_K));
+                    if current.distance(p0) > 1e-9 {
+                        out.push(Segment::Line {
+                            from: current,
+                            to: p0,
+                        });
+                    }
+                    out.push(Segment::Cubic(crate::geometry::CubicBezier {
+                        p0,
+                        p1,
+                        p2,
+                        p3,
+                    }));
+                    current = p3;
+                } else {
+                    let to = if v_next == 0 { start } else { seg.end() };
+                    if current.distance(to) > 1e-9 {
+                        out.push(Segment::Line { from: current, to });
+                    }
+                    current = to;
+                }
+            }
+            other => {
+                out.push(other);
+                current = other.end();
+            }
+        }
+    }
+    if current.distance(start) > 1e-9 {
+        if let Some(Segment::Line { to, .. }) = out.segments.last_mut() {
+            *to = start;
+        } else {
+            out.push(Segment::Line {
+                from: current,
+                to: start,
+            });
+        }
+    }
+    Ok(out)
+}
+
 /// Index of the nearest point within the tolerance, if any.
 fn nearest_corner(points: &[Point2], point: Point2, tolerance: f64) -> Option<usize> {
     points
@@ -5387,6 +5654,66 @@ mod tests {
             let (min, _) = object.bounds().unwrap();
             assert!((min.x).abs() < 1e-9);
         }
+    }
+
+    #[test]
+    fn fillet_selection_rounds_rectangle_and_rejects_large_radius() {
+        let mut editor = editor();
+        let rect = editor
+            .add_rectangle(Point2::new(0.0, 0.0), Point2::new(20.0, 10.0))
+            .unwrap();
+        editor.selection.clear();
+        editor.selection.add(rect.clone());
+        let changed = editor.fillet_selection(2.0).unwrap();
+        assert_eq!(changed, 1);
+        let obj = editor.document.object(&rect).unwrap();
+        assert!(matches!(obj.shape, Shape::Path(_)));
+        let (min, max) = obj.bounds().unwrap();
+        assert!((min.x - 0.0).abs() < 1e-6);
+        assert!((max.x - 20.0).abs() < 1e-6);
+        assert!((min.y - 0.0).abs() < 1e-6);
+        assert!((max.y - 10.0).abs() < 1e-6);
+        assert!(editor.undo().is_some());
+
+        let mut editor2 = editor();
+        let rect2 = editor2
+            .add_rectangle(Point2::new(0.0, 0.0), Point2::new(20.0, 10.0))
+            .unwrap();
+        editor2.selection.clear();
+        editor2.selection.add(rect2);
+        let err = editor2.fillet_selection(6.0).unwrap_err();
+        assert!(err.contains("larger than a side"));
+    }
+
+    #[test]
+    fn fillet_selection_rounds_internal_corner() {
+        let mut editor = editor();
+        // L shape polyline: has an internal (concave) corner
+        let path = crate::geometry::Path::from_points(
+            &[
+                (0.0, 0.0),
+                (20.0, 0.0),
+                (20.0, 10.0),
+                (10.0, 10.0),
+                (10.0, 20.0),
+                (0.0, 20.0),
+            ],
+            true,
+        );
+        let obj = editor.add_path(path).unwrap();
+        editor.selection.clear();
+        editor.selection.add(obj.clone());
+        let changed = editor.fillet_selection(1.0).unwrap();
+        assert_eq!(changed, 1);
+        let shape = &editor.document.object(&obj).unwrap().shape;
+        let Shape::Path(p) = shape else {
+            panic!("expected path")
+        };
+        assert!(
+            p.segments
+                .iter()
+                .any(|s| matches!(s, crate::geometry::Segment::Cubic(_)))
+        );
     }
 
     #[test]
