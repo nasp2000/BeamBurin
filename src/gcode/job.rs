@@ -944,14 +944,16 @@ impl RasterJob {
         while y_mm < y_end_mm + 1e-9 {
             let mut x_mm = spacing * 0.5;
             while x_mm < self.width_mm + 1e-9 {
-                let column = (x_mm / pixel_x).floor() as isize;
-                let row = ((self.height_mm - y_mm) / pixel_y).floor() as isize;
-                if column >= 0
-                    && row >= 0
+                let column = (x_mm / pixel_x).floor();
+                let row = ((self.height_mm - y_mm) / pixel_y).floor();
+                if column >= 0.0
+                    && row >= 0.0
                     && (column as usize) < self.bitmap.width
                     && (row as usize) < self.bitmap.height
                 {
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                     let col = column as usize;
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                     let row_px = row as usize;
                     let level = if self.variable {
                         grayscale_level(self.bitmap.power_at(col, row_px))
@@ -4590,9 +4592,9 @@ mod tests {
             .iter()
             .filter(|m| m.kind == MoveKind::Cut)
             .count();
-        // 4x2 image at 96 DPI is ~1.058x0.529mm: spacing 0.5 gives x centers 0.25,0.75 and y center 0.25.
-        // Only left half burns => 1 dot per row * 2 rows = 2 dots.
-        assert_eq!(cuts, 2, "expected one dot per burned grid cell");
+        // 4x2 image at 96 DPI is ~1.058x0.529mm; spacing 0.5 places dot centers at 0.25,0.75 in X and 0.25 in Y.
+        // Only left half burns => 1 dot at the single Y row.
+        assert_eq!(cuts, 1, "expected one dot per burned grid cell");
 
         // Disabled reproduces current raster behavior.
         if let Shape::Image(image) = &mut document.objects[0].shape {

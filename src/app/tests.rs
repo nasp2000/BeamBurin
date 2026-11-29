@@ -5477,10 +5477,11 @@ fn the_main_dialogs_keep_a_logical_focus_order() {
     harness.get_by_label("More options").click_accesskit();
     harness.run();
     assert_eq!(
-        focus_labels(&mut harness, "Image mode", 6),
+        focus_labels(&mut harness, "Image mode", 7),
         vec![
             "Image mode",
             "Negative image",
+            "Dot mode",
             "Cells per inch",
             "Line interval (mm)",
             "Halftone angle",
