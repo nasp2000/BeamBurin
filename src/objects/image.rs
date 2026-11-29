@@ -169,6 +169,18 @@ pub struct ImageSettings {
     /// Tone-curve lift for bright values, -1.0..=1.0.
     #[serde(default)]
     pub highlight_lift: f32,
+    /// Engrave as a dot grid instead of continuous raster lines.
+    ///
+    /// When off, raster output is unchanged. When on, dots are placed only
+    /// where the prepared image burns; grayscale levels set dot power.
+    #[serde(default)]
+    pub dot_mode: bool,
+    /// Spacing between dot centres, in millimetres.
+    #[serde(default = "default_dot_spacing_mm")]
+    pub dot_spacing_mm: f64,
+    /// Length of each dot cut segment, in millimetres.
+    #[serde(default = "default_dot_size_mm")]
+    pub dot_size_mm: f64,
 }
 
 fn default_white_clip() -> u8 {
@@ -189,6 +201,14 @@ fn default_gray_green() -> f32 {
 
 fn default_gray_blue() -> f32 {
     0.114
+}
+
+fn default_dot_spacing_mm() -> f64 {
+    0.5
+}
+
+fn default_dot_size_mm() -> f64 {
+    0.2
 }
 
 impl Default for ImageSettings {
@@ -219,6 +239,9 @@ impl Default for ImageSettings {
             shadow_lift: 0.0,
             midtone_shift: 0.0,
             highlight_lift: 0.0,
+            dot_mode: false,
+            dot_spacing_mm: default_dot_spacing_mm(),
+            dot_size_mm: default_dot_size_mm(),
         }
     }
 }
@@ -292,6 +315,15 @@ impl ImageSettings {
         validate_tone_control(self.shadow_lift, "shadow lift")?;
         validate_tone_control(self.midtone_shift, "midtone shift")?;
         validate_tone_control(self.highlight_lift, "highlight lift")?;
+        if !self.dot_spacing_mm.is_finite()
+            || self.dot_spacing_mm <= 0.0
+            || self.dot_spacing_mm > 100.0
+        {
+            return Err("dot spacing must be greater than 0 and at most 100 mm".to_string());
+        }
+        if !self.dot_size_mm.is_finite() || self.dot_size_mm <= 0.0 || self.dot_size_mm > 100.0 {
+            return Err("dot size must be greater than 0 and at most 100 mm".to_string());
+        }
         Ok(())
     }
 }

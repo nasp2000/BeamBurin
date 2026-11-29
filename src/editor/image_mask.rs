@@ -357,6 +357,34 @@ impl EditorState {
         }
         Ok(true)
     }
+
+    /// Enable or disable raster dot mode for one image.
+    pub fn set_image_dot_mode(
+        &mut self,
+        image_id: &str,
+        enabled: bool,
+        spacing_mm: f64,
+        size_mm: f64,
+    ) -> Result<bool, String> {
+        let index = self.image_index(image_id)?;
+        if enabled {
+            if !spacing_mm.is_finite() || spacing_mm <= 0.0 || spacing_mm > 100.0 {
+                return Err("dot spacing must be greater than 0 and at most 100 mm".to_string());
+            }
+            if !size_mm.is_finite() || size_mm <= 0.0 || size_mm > 100.0 {
+                return Err("dot size must be greater than 0 and at most 100 mm".to_string());
+            }
+        }
+        self.record_action("Set image dot mode");
+        if let Shape::Image(image) = &mut self.document.objects[index].shape {
+            image.settings.dot_mode = enabled;
+            if enabled {
+                image.settings.dot_spacing_mm = spacing_mm;
+                image.settings.dot_size_mm = size_mm;
+            }
+        }
+        Ok(true)
+    }
 }
 
 fn source_rect(

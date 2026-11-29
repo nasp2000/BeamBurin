@@ -1079,6 +1079,49 @@ impl BeamBurinApp {
                                     )
                                 });
                                 ui.end_row();
+                                ui.label("Dot mode");
+                                let dot_mode = ui
+                                    .checkbox(&mut image.settings.dot_mode, "")
+                                    .on_hover_text("Engrave as a dot grid instead of continuous raster lines. Points burn only where the prepared image burns; grayscale sets dot power.");
+                                dot_mode.widget_info(|| {
+                                    egui::WidgetInfo::selected(
+                                        egui::WidgetType::Checkbox,
+                                        true,
+                                        image.settings.dot_mode,
+                                        "Dot mode",
+                                    )
+                                });
+                                ui.end_row();
+                                if image.settings.dot_mode {
+                                    let dot_spacing_label = ui.label("Dot spacing (mm)");
+                                    ui.add(
+                                        egui::DragValue::new(&mut image.settings.dot_spacing_mm)
+                                            .speed(0.05)
+                                            .range(0.01..=100.0)
+                                            .suffix(" mm"),
+                                    )
+                                    .labelled_by(dot_spacing_label.id)
+                                    .on_hover_text("Spacing between dot centres. Default 0.5 mm.");
+                                    ui.end_row();
+                                    let dot_size_label = ui.label("Dot size (mm)");
+                                    ui.add(
+                                        egui::DragValue::new(&mut image.settings.dot_size_mm)
+                                            .speed(0.01)
+                                            .range(0.01..=100.0)
+                                            .suffix(" mm"),
+                                    )
+                                    .labelled_by(dot_size_label.id)
+                                    .on_hover_text("Length of each dot cut segment. Default 0.2 mm.");
+                                    ui.end_row();
+                                    if image.settings.dot_size_mm > image.settings.dot_spacing_mm {
+                                        ui.label("");
+                                        ui.colored_label(
+                                            egui::Color32::YELLOW,
+                                            "Dot size larger than spacing may overlap.",
+                                        );
+                                        ui.end_row();
+                                    }
+                                }
                                 let cells_label = ui.label("Cells per inch");
                                 let mut cells = image.settings.cells_per_inch();
                                 if ui

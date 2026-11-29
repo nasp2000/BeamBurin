@@ -834,6 +834,9 @@ struct RasterJob {
     width_mm: f64,
     height_mm: f64,
     variable: bool,
+    dot_mode: bool,
+    dot_spacing_mm: f64,
+    dot_size_mm: f64,
 }
 
 impl RasterJob {
@@ -858,48 +861,52 @@ impl RasterJob {
             shift_x: shift.0,
             shift_y: shift.1,
         };
-        for row in row_start..row_end.min(self.bitmap.height) {
-            if self.variable {
-                let mut run: Option<(usize, u8)> = None;
-                // A minimum power burns level zero too, so white is no longer
-                // left at S0 and a row can start with a cut.
-                let floor = self.resolved.min_power.is_some();
-                for column in 0..=self.bitmap.width {
-                    let level = (column < self.bitmap.width)
-                        .then(|| grayscale_level(self.bitmap.power_at(column, row)));
-                    match (level, run) {
-                        (None, Some((start, current))) => {
-                            push_raster_run(&mut toolpath, &local, start, column, row, current);
-                            run = None;
+        if self.dot_mode {
+            self.band_dots(&mut toolpath, &local, pixel_x, pixel_y, row_start, row_end);
+        } else {
+            for row in row_start..row_end.min(self.bitmap.height) {
+                if self.variable {
+                    let mut run: Option<(usize, u8)> = None;
+                    // A minimum power burns level zero too, so white is no longer
+                    // left at S0 and a row can start with a cut.
+                    let floor = self.resolved.min_power.is_some();
+                    for column in 0..=self.bitmap.width {
+                        let level = (column < self.bitmap.width)
+                            .then(|| grayscale_level(self.bitmap.power_at(column, row)));
+                        match (level, run) {
+                            (None, Some((start, current))) => {
+                                push_raster_run(&mut toolpath, &local, start, column, row, current);
+                                run = None;
+                            }
+                            (None, None) => {}
+                            (Some(0), None) if !floor => {}
+                            (Some(0), Some((start, current))) if !floor => {
+                                push_raster_run(&mut toolpath, &local, start, column, row, current);
+                                run = None;
+                            }
+                            (Some(next), Some((_, current))) if next == current => {}
+                            (Some(next), Some((start, current))) => {
+                                push_raster_run(&mut toolpath, &local, start, column, row, current);
+                                run = Some((column, next));
+                            }
+                            (Some(next), None) => run = Some((column, next)),
                         }
-                        (None, None) => {}
-                        (Some(0), None) if !floor => {}
-                        (Some(0), Some((start, current))) if !floor => {
-                            push_raster_run(&mut toolpath, &local, start, column, row, current);
-                            run = None;
-                        }
-                        (Some(next), Some((_, current))) if next == current => {}
-                        (Some(next), Some((start, current))) => {
-                            push_raster_run(&mut toolpath, &local, start, column, row, current);
-                            run = Some((column, next));
-                        }
-                        (Some(next), None) => run = Some((column, next)),
                     }
-                }
-            } else {
-                let mut run_start: Option<usize> = None;
-                for column in 0..=self.bitmap.width {
-                    let burned = column < self.bitmap.width && self.bitmap.get(column, row);
-                    match (burned, run_start) {
-                        (true, None) => run_start = Some(column),
-                        (false, Some(start)) => {
-                            let (x0, y0) = local.point(start, row);
-                            let (x1, y1) = local.point(column, row);
-                            toolpath.push(MoveKind::Travel, x0, y0);
-                            toolpath.push(MoveKind::Cut, x1, y1);
-                            run_start = None;
+                } else {
+                    let mut run_start: Option<usize> = None;
+                    for column in 0..=self.bitmap.width {
+                        let burned = column < self.bitmap.width && self.bitmap.get(column, row);
+                        match (burned, run_start) {
+                            (true, None) => run_start = Some(column),
+                            (false, Some(start)) => {
+                                let (x0, y0) = local.point(start, row);
+                                let (x1, y1) = local.point(column, row);
+                                toolpath.push(MoveKind::Travel, x0, y0);
+                                toolpath.push(MoveKind::Cut, x1, y1);
+                                run_start = None;
+                            }
+                            _ => {}
                         }
-                        _ => {}
                     }
                 }
             }
@@ -912,6 +919,66 @@ impl RasterJob {
                 .with_operation(self.object.operation_id.as_deref())
                 .with_operation_name(self.resolved.operation_name.as_deref()),
         )
+    }
+
+    #[allow(clippy::too_many_arguments, clippy::cast_precision_loss)]
+    fn band_dots(
+        &self,
+        toolpath: &mut Toolpath,
+        local: &TransformBake,
+        pixel_x: f64,
+        pixel_y: f64,
+        row_start: usize,
+        row_end: usize,
+    ) {
+        if self.dot_spacing_mm <= 0.0 || self.dot_size_mm <= 0.0 {
+            return;
+        }
+        let spacing = self.dot_spacing_mm;
+        let size = self.dot_size_mm.min(spacing);
+        let half = size * 0.5;
+        let y_start_mm = row_start as f64 * pixel_y;
+        let y_end_mm = row_end.min(self.bitmap.height) as f64 * pixel_y;
+        let mut y_mm = (y_start_mm / spacing).floor() * spacing + spacing * 0.5;
+        let mut row_index = 0usize;
+        while y_mm < y_end_mm + 1e-9 {
+            let mut x_mm = spacing * 0.5;
+            while x_mm < self.width_mm + 1e-9 {
+                let column = (x_mm / pixel_x).floor() as isize;
+                let row = ((self.height_mm - y_mm) / pixel_y).floor() as isize;
+                if column >= 0
+                    && row >= 0
+                    && (column as usize) < self.bitmap.width
+                    && (row as usize) < self.bitmap.height
+                {
+                    let col = column as usize;
+                    let row_px = row as usize;
+                    let level = if self.variable {
+                        grayscale_level(self.bitmap.power_at(col, row_px))
+                    } else if self.bitmap.get(col, row_px) {
+                        16
+                    } else {
+                        0
+                    };
+                    let floor = self.variable && self.resolved.min_power.is_some();
+                    if level > 0 || floor {
+                        let power = dot_power(toolpath, level);
+                        let x0_local = (x_mm - half).max(0.0);
+                        let x1_local = (x_mm + half).min(self.width_mm);
+                        if x1_local - x0_local > 1e-9 {
+                            let left = local.transform_point(x0_local, y_mm);
+                            let right = local.transform_point(x1_local, y_mm);
+                            toolpath.push(MoveKind::Travel, left.0, left.1);
+                            toolpath.push_powered(MoveKind::Cut, right.0, right.1, power);
+                        }
+                    }
+                }
+                x_mm += spacing;
+            }
+            y_mm += spacing;
+            row_index += 1;
+            let _ = row_index;
+        }
     }
 }
 
@@ -930,7 +997,22 @@ fn prepare_raster(
     }
     let bitmap = crate::raster::process_object(path, image)?;
     let stats = crate::raster::RasterStats::of(&bitmap);
-    let needed_moves = stats.runs.saturating_mul(2);
+    let variable = image.settings.mode == crate::objects::ImageMode::Grayscale;
+    let dot_mode = image.settings.dot_mode;
+    let dot_spacing_mm = image.settings.dot_spacing_mm;
+    let dot_size_mm = image.settings.dot_size_mm;
+    let needed_moves = if dot_mode {
+        estimate_dot_moves(
+            &bitmap,
+            image.width_mm(),
+            image.height_mm(),
+            variable,
+            resolved.min_power.is_some(),
+            dot_spacing_mm,
+        )
+    } else {
+        stats.runs.saturating_mul(2)
+    };
     let limit = max_raster_moves();
     if needed_moves > limit {
         return Err(BeamError::InvalidInput(format!(
@@ -943,7 +1025,10 @@ fn prepare_raster(
         resolved: resolved.clone(),
         width_mm: image.width_mm(),
         height_mm: image.height_mm(),
-        variable: image.settings.mode == crate::objects::ImageMode::Grayscale,
+        variable,
+        dot_mode,
+        dot_spacing_mm,
+        dot_size_mm,
         bitmap,
     }))
 }
@@ -980,6 +1065,61 @@ fn grayscale_level(power: u8) -> u8 {
     u8::try_from((u32::from(power) * 16 + 127) / 255).unwrap_or(16)
 }
 
+fn dot_power(toolpath: &Toolpath, level: u8) -> f64 {
+    match toolpath.min_power {
+        Some(min) => min + (toolpath.power - min) * f64::from(level) / 16.0,
+        None => toolpath.power * f64::from(level) / 16.0,
+    }
+}
+
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+fn estimate_dot_moves(
+    bitmap: &crate::raster::RasterBitmap,
+    width_mm: f64,
+    height_mm: f64,
+    variable: bool,
+    has_min_power: bool,
+    spacing_mm: f64,
+) -> usize {
+    if spacing_mm <= 0.0 || width_mm <= 0.0 || height_mm <= 0.0 {
+        return 0;
+    }
+    let pixel_x = width_mm / bitmap.width.max(1) as f64;
+    let pixel_y = height_mm / bitmap.height.max(1) as f64;
+    let mut count = 0usize;
+    let mut y_mm = spacing_mm * 0.5;
+    while y_mm < height_mm + 1e-9 {
+        let mut x_mm = spacing_mm * 0.5;
+        while x_mm < width_mm + 1e-9 {
+            let column = (x_mm / pixel_x).floor() as isize;
+            let row = ((height_mm - y_mm) / pixel_y).floor() as isize;
+            if column >= 0
+                && row >= 0
+                && (column as usize) < bitmap.width
+                && (row as usize) < bitmap.height
+            {
+                let col = column as usize;
+                let row_px = row as usize;
+                let burns = if variable {
+                    grayscale_level(bitmap.power_at(col, row_px)) > 0 || has_min_power
+                } else {
+                    bitmap.get(col, row_px)
+                };
+                if burns {
+                    count = count.saturating_add(2);
+                }
+            }
+            x_mm += spacing_mm;
+        }
+        y_mm += spacing_mm;
+    }
+    count
+}
+
 /// Append one grayscale run, with the toolpath power scaled by `level`/16.
 ///
 /// A minimum power moves the range from `0..=power` to `min..=power`, so level
@@ -995,11 +1135,7 @@ fn push_raster_run(
     let (x0, y0) = local.point(start, row);
     let (x1, y1) = local.point(end, row);
     toolpath.push(MoveKind::Travel, x0, y0);
-    let power = match toolpath.min_power {
-        Some(min) => min + (toolpath.power - min) * f64::from(level) / 16.0,
-        None => toolpath.power * f64::from(level) / 16.0,
-    };
-    toolpath.push_powered(MoveKind::Cut, x1, y1, power);
+    toolpath.push_powered(MoveKind::Cut, x1, y1, dot_power(toolpath, level));
 }
 
 struct TransformBake {
@@ -1017,6 +1153,10 @@ impl TransformBake {
         let local_x = x as f64 * self.pixel_x;
         #[allow(clippy::cast_precision_loss)]
         let local_y = (self.height_px as f64 - y as f64) * self.pixel_y;
+        self.transform_point(local_x, local_y)
+    }
+
+    fn transform_point(&self, local_x: f64, local_y: f64) -> (f64, f64) {
         let point = self
             .transform
             .apply(crate::geometry::Point2::new(local_x, local_y));
@@ -4422,6 +4562,88 @@ mod tests {
             !text.contains("S50-S200"),
             "a job without a minimum shows a power range\n{text}"
         );
+    }
+
+    #[test]
+    fn dot_mode_emits_points_only_where_image_burns_and_counts_them() {
+        let path = std::env::temp_dir().join("beamburin_job_dot_mode.png");
+        let mut picture = image::GrayImage::new(4, 2);
+        for (x, _y, pixel) in picture.enumerate_pixels_mut() {
+            *pixel = if x < 2 {
+                image::Luma([0])
+            } else {
+                image::Luma([255])
+            };
+        }
+        picture.save(&path).unwrap();
+        let mut document = image_document(&path);
+        if let Shape::Image(image) = &mut document.objects[0].shape {
+            image.settings.dot_mode = true;
+            image.settings.dot_spacing_mm = 0.5;
+            image.settings.dot_size_mm = 0.2;
+        }
+        let (toolpaths, warnings) = build_toolpaths(&document);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(toolpaths.len(), 1);
+        let cuts = toolpaths[0]
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Cut)
+            .count();
+        // 4x2 image at 96 DPI is ~1.058x0.529mm: spacing 0.5 gives x centers 0.25,0.75 and y center 0.25.
+        // Only left half burns => 1 dot per row * 2 rows = 2 dots.
+        assert_eq!(cuts, 2, "expected one dot per burned grid cell");
+
+        // Disabled reproduces current raster behavior.
+        if let Shape::Image(image) = &mut document.objects[0].shape {
+            image.settings.dot_mode = false;
+        }
+        let (raster_paths, raster_warnings) = build_toolpaths(&document);
+        assert!(raster_warnings.is_empty(), "{raster_warnings:?}");
+        let raster_cuts = raster_paths[0]
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Cut)
+            .count();
+        assert_ne!(raster_cuts, 0);
+        assert_ne!(
+            raster_cuts, cuts,
+            "dot mode off should not produce dot grid"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn dot_mode_grayscale_sets_power_per_dot_level() {
+        let path = std::env::temp_dir().join("beamburin_job_dot_mode_gray.png");
+        let mut picture = image::GrayImage::new(2, 1);
+        picture.put_pixel(0, 0, image::Luma([64])); // dark -> higher power
+        picture.put_pixel(1, 0, image::Luma([192])); // light -> lower power
+        picture.save(&path).unwrap();
+        let mut document = image_document(&path);
+        if let Shape::Image(image) = &mut document.objects[0].shape {
+            image.width_px = 2;
+            image.height_px = 1;
+            image.dpi = 25.4; // 1mm per pixel for easy spacing
+            image.settings.mode = crate::objects::ImageMode::Grayscale;
+            image.settings.dot_mode = true;
+            image.settings.dot_spacing_mm = 1.0;
+            image.settings.dot_size_mm = 0.2;
+        }
+        let (toolpaths, warnings) = build_toolpaths(&document);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let powers: Vec<f64> = toolpaths[0]
+            .moves
+            .iter()
+            .filter(|m| m.kind == MoveKind::Cut)
+            .filter_map(|m| m.power)
+            .collect();
+        assert_eq!(powers.len(), 2);
+        assert!(
+            powers[0] > powers[1],
+            "darker dot should burn hotter: {powers:?}"
+        );
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

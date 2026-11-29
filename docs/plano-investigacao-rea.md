@@ -347,7 +347,7 @@ Números medidos:
 | G-25 | *Fillet* de cantos | **implementado no âmbito observável**: fillet de todos os cantos em retângulos/polilinhas (inclui internos) com raio; raio maior que lado rejeitado; MCP+testes geométricos |
 | G-26 | Editar e achatar array paramétrico | **implementado no âmbito observável**: editar parâmetros (update/edit_array) e achatar para formas individuais (flatten_array) com UI/MCP; teste cobre edição e flatten com contagem |
 | G-27 | *Pass-through* de imagem | **fechado por formato** (nota manual/tooltip, sem comportamento novo) |
-| G-28 | *Dot mode* vetorial, distinto da perfuração | ausente |
+| G-28 | *Dot mode* vetorial, distinto da perfuração | **implementado no âmbito observável** — dot mode imagem com espaçamento/tamanho, potência por nível em cinzentos, UI/MCP/preset, teste conta pontos e regressão desligado |
 | G-29 | *Bundles* de configuração (preferências + bibliotecas) | ausente |
 | G-30 | Destacar formas da camada (*flash*) | ausente |
 | G-31 | Mover a seleção em conjunto (H/V) | ausente |
@@ -400,7 +400,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 | G-04 | Prioridade por objeto e otimização | **implementado no âmbito observável** | Opções de trabalho expostas (velocidade de deslocação, ordenação assistida, deslocar para a origem, origem, remover sobreposições) em UI/MCP/preset; remoção de sobreposições corta cada troço colinear coberto uma só vez por operação/potência; prioridade por objeto e «por direção» ficam para a observação de runtime (documentado, sem semântica inventada); testes comparam comprimentos e sequência |
 | G-18 | *Flood fill* | **implementado (assunção F3)** | Opção por operação: preenche a união das áreas limitadas pelos contornos fechados da operação; ilhas/furos ficam vazios; contornos abertos ignorados com aviso; limite 64 contornos por operação; `FillWithOutline` mantém contorno por objeto; desligado mantém preenchimento por objeto; testes de área/união e de intersecção com ilha |
 | G-27 | *Pass-through* de imagem | **fechado por formato** | Diferença de formato documentada: gravação em cinzentos com potência variável é o equivalente em G-code. Nota no manual/help (`src/ui/help.rs`, tópico `image_adjust`) e tooltip na UI de operações (`src/app/dialogs_operations.rs`); teste de guarda em `src/ui/help.rs` e `src/app/tests.rs`. |
-| G-28 | *Dot mode* vetorial | ausente | Opção com espaçamento (omissão 0,5 mm) e tamanho do ponto (omissão 0,2 mm); pontos só onde a preparação queima; potência por nível em cinzentos; desligado reproduz o raster atual; teste conta pontos |
+| G-28 | *Dot mode* vetorial | **implementado no âmbito observável** | Opção de imagem com dot mode, espaçamento (omissão 0,5 mm) e tamanho do ponto (omissão 0,2 mm); pontos só onde a preparação queima; potência por nível em cinzentos; desligado reproduz raster atual; UI/MCP (`set_image_dot_mode`); teste conta pontos e verifica desligado inalterado |
 
 ### P1 — funcionalidade visível
 
@@ -427,7 +427,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 1. **Lote A — corte**: D-01, G-01, G-02, G-03, G-16, G-17 (mesmo modelo de
    parâmetros e mesmo emissor de G-code). G-17 implementado com assunção F3
    documentada (sem observação runtime).
-2. **Lote B — ordem e imagem**: G-04, G-18, G-27, G-28.
+2. **Lote B — ordem e imagem**: G-04, G-18, G-27, G-28 (G-27 fechado por formato; G-28 implementado).
 3. **Lote C — desenho**: G-05, G-06, G-07, G-09, G-10.
 4. **Lote D — objetos**: G-19, G-20, G-21, G-23, G-25.
 5. **Lote E — acabamento**: G-11, G-24, G-29, G-30, G-31.

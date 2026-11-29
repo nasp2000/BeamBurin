@@ -55,7 +55,7 @@ pub const TOPICS: &[Topic] = &[
     Topic {
         key: "image_adjust",
         title: "Adjust image",
-        text: "Prepares the selected image for engraving: mode, tone, dithering, crop and masks. The preview shows the current settings; Apply updates the object and Cancel keeps the previous ones. There is no separate image pass-through output in G-code; grayscale engraving with variable power is the equivalent.",
+        text: "Prepares the selected image for engraving: mode, tone, dithering, crop, masks and dot mode. Dot mode places short point cuts on a spacing/size grid only where the prepared image burns; grayscale levels set dot power. The preview shows the current settings; Apply updates the object and Cancel keeps the previous ones. There is no separate image pass-through output in G-code; grayscale engraving with variable power is the equivalent.",
     },
     Topic {
         key: "preview",

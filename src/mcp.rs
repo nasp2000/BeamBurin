@@ -1548,6 +1548,26 @@ impl McpServer {
                     .map_err(BeamError::InvalidInput)?;
                 Ok(json!({"removed": removed}))
             }
+            "set_image_dot_mode" => {
+                let image = string(arguments, "image").ok_or_else(|| missing("image"))?;
+                let enabled = arguments
+                    .get("enabled")
+                    .and_then(Value::as_bool)
+                    .ok_or_else(|| missing("enabled"))?;
+                let spacing_mm = number(arguments, "spacing_mm").unwrap_or(0.5);
+                let size_mm = number(arguments, "size_mm").unwrap_or(0.2);
+                let changed = self
+                    .editor
+                    .set_image_dot_mode(&image, enabled, spacing_mm, size_mm)
+                    .map_err(BeamError::InvalidInput)?;
+                Ok(json!({
+                    "image": image,
+                    "enabled": enabled,
+                    "spacing_mm": spacing_mm,
+                    "size_mm": size_mm,
+                    "changed": changed
+                }))
+            }
             "move_selection_to_page_anchor" => {
                 self.select_scope(arguments)?;
                 let anchor_name = string(arguments, "anchor").ok_or_else(|| missing("anchor"))?;
@@ -2879,6 +2899,16 @@ fn tool_definitions() -> Vec<Value> {
             "remove_image_crop",
             "Clear an image's crop (rectangular and path).",
             json!({"type": "object", "properties": {"image": {"type": "string"}}, "required": ["image"]}),
+        ),
+        tool_with(
+            "set_image_dot_mode",
+            "Enable or disable dot mode for one image raster. Spacing defaults to 0.5 mm and dot size to 0.2 mm; dots burn only where the prepared image burns and grayscale levels set dot power.",
+            json!({"type": "object", "properties": {
+                "image": {"type": "string"},
+                "enabled": {"type": "boolean"},
+                "spacing_mm": {"type": "number"},
+                "size_mm": {"type": "number"}
+            }, "required": ["image", "enabled"]}),
         ),
         tool_with(
             "move_selection_to_page_anchor",
