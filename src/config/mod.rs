@@ -1,3 +1,4 @@
+pub mod bundle;
 pub mod paths;
 pub mod preferences;
 pub mod presets_file;
@@ -36,7 +37,7 @@ impl AppConfig {
 // Snapping targets are independent toggles, so the booleans are not a sign of
 // a missing state machine.
 #[allow(clippy::struct_excessive_bools)]
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DrawingPrefs {
     pub grid_spacing_mm: f64,
     pub snap_tolerance_px: f64,

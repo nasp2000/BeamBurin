@@ -53,6 +53,11 @@ pub const TOPICS: &[Topic] = &[
         text: "Presets store the export options you use often. Apply one to fill the current dialog, or save the current settings under a name.",
     },
     Topic {
+        key: "config_bundle",
+        title: "Configuration bundle",
+        text: "Exports or imports a versioned bundle with preferences and libraries (profiles, art library and machines). The whole bundle is validated before import; a corrupt or incompatible file is rejected with a readable error.",
+    },
+    Topic {
         key: "image_adjust",
         title: "Adjust image",
         text: "Prepares the selected image for engraving: mode, tone, dithering, crop, masks and dot mode. Dot mode places short point cuts on a spacing/size grid only where the prepared image burns; grayscale levels set dot power. The preview shows the current settings; Apply updates the object and Cancel keeps the previous ones. There is no separate image pass-through output in G-code; grayscale engraving with variable power is the equivalent.",

@@ -909,6 +909,15 @@ impl BeamBurinApp {
                     self.open_dialog(FileMode::ExportProfiles);
                     ui.close();
                 }
+                ui.separator();
+                if icons::button(ui, Icon::Import, "Import configuration bundle...").clicked() {
+                    self.open_dialog(FileMode::ImportConfigBundle);
+                    ui.close();
+                }
+                if icons::button(ui, Icon::Export, "Export configuration bundle...").clicked() {
+                    self.open_dialog(FileMode::ExportConfigBundle);
+                    ui.close();
+                }
             }).response.on_hover_text(crate::ui::icons::description("Materials and profiles"));
             ui.menu_button(icons::menu_label(ui, Icon::Arrange, "Arrange"), |ui| {
                 let enabled = !self.editor.selection.is_empty();

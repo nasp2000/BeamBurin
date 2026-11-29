@@ -348,7 +348,7 @@ Números medidos:
 | G-26 | Editar e achatar array paramétrico | **implementado no âmbito observável**: editar parâmetros (update/edit_array) e achatar para formas individuais (flatten_array) com UI/MCP; teste cobre edição e flatten com contagem |
 | G-27 | *Pass-through* de imagem | **fechado por formato** (nota manual/tooltip, sem comportamento novo) |
 | G-28 | *Dot mode* vetorial, distinto da perfuração | **implementado no âmbito observável** — dot mode imagem com espaçamento/tamanho, potência por nível em cinzentos, UI/MCP/preset, teste conta pontos e regressão desligado |
-| G-29 | *Bundles* de configuração (preferências + bibliotecas) | ausente |
+| G-29 | *Bundles* de configuração (preferências + bibliotecas) | **implementado no âmbito observável** | Pacote versionado com preferências e bibliotecas (perfis, biblioteca de arte, máquinas), validação completa, round-trip guardar/carregar e ficheiro corrompido rejeitado com erro legível; UI (Importar/Exportar bundle) e MCP (`export_config_bundle`/`import_config_bundle`); teste cobre round-trip e corrompido |
 | G-30 | Destacar formas da camada (*flash*) | ausente |
 | G-31 | Mover a seleção em conjunto (H/V) | ausente |
 
@@ -430,7 +430,7 @@ G-22 e G-26 saem da lista de trabalho; G-11 passa a lacuna de apresentação.
 2. **Lote B — ordem e imagem**: G-04, G-18, G-27, G-28 (G-27 fechado por formato; G-28 implementado).
 3. **Lote C — desenho**: G-05, G-06, G-07, G-09, G-10.
 4. **Lote D — objetos**: G-19, G-20, G-21, G-23, G-25.
-5. **Lote E — acabamento**: G-11, G-24, G-29, G-30, G-31.
+5. **Lote E — acabamento**: G-11, G-24, G-29 (implementado), G-30, G-31.
 
 Cada lote entrega lógica, UI, persistência, erros e testes, e atualiza o
 `PLAN.md` §33 no mesmo commit.

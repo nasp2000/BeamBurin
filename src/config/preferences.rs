@@ -129,7 +129,7 @@ impl Section {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GeneralPrefs {
     pub default_unit: String,
     pub theme: String,
@@ -741,7 +741,7 @@ impl VectorExportPresetPrefs {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct AppPreferences {
     pub general: GeneralPrefs,
     pub drawing: DrawingPrefs,

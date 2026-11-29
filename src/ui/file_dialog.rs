@@ -61,6 +61,8 @@ pub enum FileMode {
     ExportMaterialsCsv,
     ImportPresets,
     ExportPresets,
+    ImportConfigBundle,
+    ExportConfigBundle,
     PreviewGcode,
 }
 
@@ -88,6 +90,8 @@ impl FileMode {
             FileMode::ExportMaterialsCsv => "Export materials CSV",
             FileMode::ImportPresets => "Import presets",
             FileMode::ExportPresets => "Export presets",
+            FileMode::ImportConfigBundle => "Import configuration bundle",
+            FileMode::ExportConfigBundle => "Export configuration bundle",
             FileMode::PreviewGcode => "Preview external G-code",
         }
     }
@@ -109,12 +113,14 @@ impl FileMode {
             | FileMode::ExportProfiles
             | FileMode::ExportMachines
             | FileMode::ExportMaterialsCsv
-            | FileMode::ExportPresets => "Export",
+            | FileMode::ExportPresets
+            | FileMode::ExportConfigBundle => "Export",
             FileMode::RelinkImage => "Relink",
             FileMode::ImportProfiles
             | FileMode::ImportMachines
             | FileMode::ImportMaterialsCsv
-            | FileMode::ImportPresets => "Import",
+            | FileMode::ImportPresets
+            | FileMode::ImportConfigBundle => "Import",
         }
     }
 
@@ -135,6 +141,7 @@ impl FileMode {
             | FileMode::ExportMachines => "json",
             FileMode::ImportMaterialsCsv | FileMode::ExportMaterialsCsv => "csv",
             FileMode::ImportPresets | FileMode::ExportPresets => "bwp-presets",
+            FileMode::ImportConfigBundle | FileMode::ExportConfigBundle => "bwp-config",
         }
     }
 
@@ -149,6 +156,9 @@ impl FileMode {
             }
             FileMode::ImportPresets => "Shows .bwp-presets and .json preset files",
             FileMode::ExportPresets => "Saves .bwp-presets files",
+            FileMode::ImportConfigBundle | FileMode::ExportConfigBundle => {
+                "Shows .bwp-config and .json configuration bundles"
+            }
             FileMode::SaveProject => "Saves .bwp files",
             FileMode::SaveArchive => "Saves .bwpz files with the images inside",
             FileMode::ImportFile => {
@@ -237,6 +247,9 @@ impl FileMode {
             FileMode::ImportMaterialsCsv | FileMode::ExportMaterialsCsv => extension == "csv",
             FileMode::ImportPresets => extension == "bwp-presets" || extension == "json",
             FileMode::ExportPresets => extension == "bwp-presets",
+            FileMode::ImportConfigBundle | FileMode::ExportConfigBundle => {
+                extension == "bwp-config" || extension == "json"
+            }
         }
     }
 }
@@ -783,6 +796,7 @@ impl FileDialog {
                     | FileMode::ExportMachines
                     | FileMode::ExportMaterialsCsv
                     | FileMode::ExportPresets
+                    | FileMode::ExportConfigBundle
             ) {
                 path.set_extension(self.mode.default_extension());
             } else {
@@ -798,6 +812,7 @@ impl FileDialog {
             | FileMode::ImportMachines
             | FileMode::ImportMaterialsCsv
             | FileMode::ImportPresets
+            | FileMode::ImportConfigBundle
             | FileMode::PreviewGcode => {
                 if !path.is_file() {
                     return Err(format!("File not found: {}", path.display()));
@@ -815,7 +830,8 @@ impl FileDialog {
             | FileMode::ExportProfiles
             | FileMode::ExportMachines
             | FileMode::ExportMaterialsCsv
-            | FileMode::ExportPresets => {
+            | FileMode::ExportPresets
+            | FileMode::ExportConfigBundle => {
                 if let Some(parent) = path.parent() {
                     if !parent.is_dir() {
                         return Err(format!("Directory not found: {}", parent.display()));

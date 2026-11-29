@@ -1244,6 +1244,21 @@ impl BeamBurinApp {
                     {
                         self.open_dialog(FileMode::ExportProfiles);
                     }
+                    ui.separator();
+                    if ui
+                        .button("Import config bundle...")
+                        .on_hover_text(crate::ui::icons::description("Import configuration bundle"))
+                        .clicked()
+                    {
+                        self.open_dialog(FileMode::ImportConfigBundle);
+                    }
+                    if ui
+                        .button("Export config bundle...")
+                        .on_hover_text(crate::ui::icons::description("Export configuration bundle"))
+                        .clicked()
+                    {
+                        self.open_dialog(FileMode::ExportConfigBundle);
+                    }
                     ui.menu_button("Materials CSV", |ui| {
                         if ui
                             .button("Import materials CSV...")

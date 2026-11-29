@@ -41,6 +41,9 @@ impl BeamBurinApp {
                 format!("{}-presets.bwp-presets", self.preset_file_kind.id())
             }
             FileMode::ImportMachines | FileMode::ExportMachines => "machines.json".to_string(),
+            FileMode::ImportConfigBundle | FileMode::ExportConfigBundle => {
+                "config.bwp-config".to_string()
+            }
             FileMode::OpenProject | FileMode::SaveProject => format!("{stem}.bwp"),
             FileMode::SaveArchive => format!("{stem}.bwpz"),
         };
@@ -239,6 +242,18 @@ impl BeamBurinApp {
                     self.status = format!("Exported machine profiles to {}", path.display());
                 }
                 Err(error) => self.status = format!("Machine export failed: {error}"),
+            },
+            FileMode::ImportConfigBundle => match self.import_config_bundle(path) {
+                Ok(()) => {
+                    self.status = format!("Imported configuration bundle from {}", path.display());
+                }
+                Err(error) => self.status = format!("Config bundle import failed: {error}"),
+            },
+            FileMode::ExportConfigBundle => match self.export_config_bundle(path) {
+                Ok(()) => {
+                    self.status = format!("Exported configuration bundle to {}", path.display());
+                }
+                Err(error) => self.status = format!("Config bundle export failed: {error}"),
             },
             FileMode::SaveProject => {
                 self.save_to(path);
@@ -722,5 +737,31 @@ impl BeamBurinApp {
         recent.truncate(10);
         self.preferences.general.recent_projects = recent;
         let _ = self.preferences.save(&self.preferences_path);
+    }
+
+    pub(super) fn export_config_bundle(&self, path: &Path) -> Result<(), String> {
+        let bundle = crate::config::bundle::ConfigBundle::new(
+            self.preferences.clone(),
+            self.profiles.clone(),
+            self.art_library.clone(),
+            self.machines.clone(),
+        );
+        bundle.save(path)
+    }
+
+    pub(super) fn import_config_bundle(&mut self, path: &Path) -> Result<(), String> {
+        let bundle = crate::config::bundle::ConfigBundle::load(path)?;
+        bundle.preferences.save(&self.preferences_path)?;
+        crate::profiles::save(&bundle.profiles, &self.profiles_path).map_err(|e| e.to_string())?;
+        crate::art_library::save(&bundle.art_library, &self.art_library_path)
+            .map_err(|e| e.to_string())?;
+        bundle.machines.save(&self.machines_path)?;
+
+        self.preferences = bundle.preferences;
+        self.profiles = bundle.profiles;
+        self.art_library = bundle.art_library;
+        self.machines = bundle.machines;
+        self.apply_preferences();
+        Ok(())
     }
 }

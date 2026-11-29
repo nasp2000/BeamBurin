@@ -231,6 +231,8 @@ impl McpServer {
                     | "open_project"
                     | "save_project"
                     | "import_file"
+                    | "import_config_bundle"
+                    | "export_config_bundle"
                     | "export_svg"
                     | "export_dxf"
                     | "export_gcode"
@@ -449,6 +451,39 @@ impl McpServer {
                 self.editor.save(&path)?;
                 self.path = Some(path.clone());
                 Ok(json!({"status": "saved", "path": path.display().to_string()}))
+            }
+            "export_config_bundle" => {
+                let path = self.required_path(arguments, "path")?;
+                let bundle = crate::config::bundle::ConfigBundle::new(
+                    crate::config::preferences::AppPreferences::load_or_default(
+                        &crate::config::preferences::default_path(),
+                    )
+                    .map_err(BeamError::InvalidInput)?,
+                    crate::profiles::load_or_default(&crate::profiles::default_path())?,
+                    crate::art_library::load_or_default(&crate::art_library::default_path())?,
+                    crate::machines::MachineLibrary::load_or_default(
+                        &crate::machines::default_path(),
+                    )
+                    .map_err(BeamError::InvalidInput)?,
+                );
+                bundle.save(&path).map_err(BeamError::InvalidInput)?;
+                Ok(json!({"status": "exported", "path": path.display().to_string()}))
+            }
+            "import_config_bundle" => {
+                let path = self.required_path(arguments, "path")?;
+                let bundle = crate::config::bundle::ConfigBundle::load(&path)
+                    .map_err(BeamError::InvalidInput)?;
+                bundle
+                    .preferences
+                    .save(&crate::config::preferences::default_path())
+                    .map_err(BeamError::InvalidInput)?;
+                crate::profiles::save(&bundle.profiles, &crate::profiles::default_path())?;
+                crate::art_library::save(&bundle.art_library, &crate::art_library::default_path())?;
+                bundle
+                    .machines
+                    .save(&crate::machines::default_path())
+                    .map_err(BeamError::InvalidInput)?;
+                Ok(json!({"status": "imported", "path": path.display().to_string()}))
             }
             "import_file" => {
                 let path = self.required_path(arguments, "path")?;
@@ -2490,6 +2525,16 @@ fn tool_definitions() -> Vec<Value> {
             "save_project",
             "Save the open project (optionally to a new path).",
             json!({"type": "object", "properties": {"path": {"type": "string"}}}),
+        ),
+        tool_with(
+            "export_config_bundle",
+            "Export preferences and libraries (profiles, art library, machines) as a versioned configuration bundle.",
+            json!({"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}),
+        ),
+        tool_with(
+            "import_config_bundle",
+            "Import a versioned configuration bundle. The bundle is fully validated before replacing preferences and libraries.",
+            json!({"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}),
         ),
         tool_with(
             "import_file",
