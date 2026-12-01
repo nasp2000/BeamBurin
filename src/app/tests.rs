@@ -7320,7 +7320,6 @@ fn save_as_writes_a_new_path_keeps_the_original_and_updates_the_title() {
         .click_accesskit();
     harness.step();
     wait_for_task(&mut harness);
-    harness.run();
 
     assert!(renamed.is_file(), "Save as did not write the new path");
     assert_eq!(
@@ -7362,7 +7361,6 @@ fn recent_projects_menu_reopens_the_saved_project() {
     harness.get_by_label("recent.bwp").click_accesskit();
     harness.step();
     wait_for_task(&mut harness);
-    harness.run();
 
     assert_eq!(harness.state().editor.document.objects.len(), 1);
     assert_eq!(
@@ -7376,8 +7374,10 @@ fn opening_a_future_project_version_keeps_the_current_document() {
     let directory = ui_temp_path("future_dir");
     std::fs::create_dir_all(&directory).expect("cannot create the temporary directory");
     let path = directory.join("future.bwp");
-    let mut document = crate::document::Document::default();
-    document.format_version = u32::MAX;
+    let document = crate::document::Document {
+        format_version: u32::MAX,
+        ..Default::default()
+    };
     std::fs::write(
         &path,
         serde_json::to_string_pretty(&document).expect("cannot serialise the fixture"),
@@ -7397,7 +7397,7 @@ fn opening_a_future_project_version_keeps_the_current_document() {
 
 #[test]
 fn recovering_a_project_through_the_dialog_uses_the_backup() {
-    use egui_kittest::kittest::Queryable as _;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
     let directory = ui_temp_path("recover_dialog_dir");
     std::fs::create_dir_all(&directory).expect("cannot create the temporary directory");
@@ -7437,10 +7437,13 @@ fn recovering_a_project_through_the_dialog_uses_the_backup() {
         .as_mut()
         .expect("the recovery dialog did not open")
         .file_name = "recovered.bwp".to_string();
-    harness.get_by_label("Open").click_accesskit();
+    harness
+        .get_all_by_label("Open")
+        .find(|node| !node.accesskit_node().is_disabled())
+        .expect("the dialog Open button is missing")
+        .click_accesskit();
     harness.step();
     wait_for_task(&mut harness);
-    harness.run();
 
     assert_eq!(harness.state().editor.document.name, "From backup");
     assert_eq!(harness.state().editor.document.objects.len(), 1);
@@ -7522,11 +7525,9 @@ fn g01_overcut_controls_drive_the_job() {
 
     harness
         .get_by_role_and_label(egui::accesskit::Role::ComboBox, "Overcut")
-        .click();
+        .click_accesskit();
     harness.run();
-    harness
-        .get_by_role_and_label(egui::accesskit::Role::Button, "%")
-        .click();
+    harness.get_by_label("%").click_accesskit();
     harness.run();
     set_spin_value(&harness, "Overcut", 10.0);
     harness.run();
