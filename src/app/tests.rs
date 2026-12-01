@@ -7364,7 +7364,10 @@ fn recent_projects_menu_reopens_the_saved_project() {
 
     harness.get_by_label("File").click();
     harness.run();
-    harness.get_by_label("Recent projects").click();
+    harness
+        .query_by_label_contains("Recent projects")
+        .expect("the Recent projects submenu is missing")
+        .click();
     harness.run();
     harness.get_by_label("recent.bwp").click_accesskit();
     harness.run();
