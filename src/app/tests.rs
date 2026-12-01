@@ -7296,7 +7296,9 @@ fn save_as_writes_a_new_path_keeps_the_original_and_updates_the_title() {
     app.current_path = Some(original.clone());
     app.editor
         .add_rectangle(Point2::new(0.0, 0.0), Point2::new(10.0, 10.0));
-    assert!(app.save(), "cannot write the original project");
+    crate::document::serialization::save_to_file(&app.editor.document, &original)
+        .expect("cannot write the original project");
+    app.saved_snapshot = Some(app.editor.document.clone());
     let original_bytes = std::fs::read(&original).expect("cannot read the original project");
     app.editor
         .add_rectangle(Point2::new(20.0, 0.0), Point2::new(30.0, 10.0));
@@ -7348,7 +7350,13 @@ fn recent_projects_menu_reopens_the_saved_project() {
     app.current_path = Some(path.clone());
     app.editor
         .add_rectangle(Point2::new(0.0, 0.0), Point2::new(10.0, 10.0));
-    assert!(app.save(), "cannot write the project fixture");
+    crate::document::serialization::save_to_file(&app.editor.document, &path)
+        .expect("cannot write the project fixture");
+    app.saved_snapshot = Some(app.editor.document.clone());
+    app.preferences
+        .general
+        .recent_projects
+        .insert(0, path.display().to_string());
     app.editor
         .add_rectangle(Point2::new(20.0, 0.0), Point2::new(30.0, 10.0));
     let mut harness = ui_harness(app);
@@ -7359,6 +7367,8 @@ fn recent_projects_menu_reopens_the_saved_project() {
     harness.get_by_label("Recent projects").click();
     harness.run();
     harness.get_by_label("recent.bwp").click_accesskit();
+    harness.run();
+    harness.get_by_label("Discard").click_accesskit();
     harness.step();
     wait_for_task(&mut harness);
 
