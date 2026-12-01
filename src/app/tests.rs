@@ -7189,41 +7189,456 @@ fn node_edit_toolbar_exposes_existing_node_operations() {
     );
 }
 
-#[test]
-fn g27_passthrough_tooltip_is_present_in_operations_ui() {
-    // G-27: pass-through is a format difference; UI must explain the equivalent.
-    let source = include_str!("dialogs_operations.rs");
-    assert!(source.contains("no separate image pass-through output in G-code"));
-    assert!(source.contains("grayscale engraving with variable power is the equivalent"));
+// Helpers for the data-safety cases and for driving real cut widgets.
+fn set_spin_value(harness: &egui_kittest::Harness<'static, BeamBurinApp>, label: &str, value: f64) {
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+
+    let node = harness.get_by_role_and_label(egui::accesskit::Role::SpinButton, label);
+    let (target_node, target_tree) = node.accesskit_node().locate();
+    harness.event(egui::Event::AccessKitActionRequest(
+        egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::SetValue,
+            data: Some(egui::accesskit::ActionData::NumericValue(value)),
+            target_node,
+            target_tree,
+        },
+    ));
+}
+
+fn cut_settings_app() -> (BeamBurinApp, String) {
+    let mut app = ui_test_app();
+    let operation =
+        crate::operations::Operation::new("Cut", crate::operations::OperationType::OutlineCutting);
+    let operation_id = operation.id.clone();
+    app.editor.document.operations.push(operation);
+    let object = crate::document::Object::new(
+        app.editor.document.layers[0].id.clone(),
+        crate::document::Shape::Path(crate::geometry::Path::from_points(
+            &[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)],
+            true,
+        )),
+    );
+    let object_id = object.id.clone();
+    app.editor.document.add_object(object);
+    app.editor
+        .document
+        .assign_operation(&object_id, Some(operation_id.clone()));
+    app.cuts_open = true;
+    app.active_operation = Some(operation_id.clone());
+    (app, operation_id)
+}
+
+fn operation_params(app: &BeamBurinApp, id: &str) -> &crate::operations::OperationParams {
+    &app.editor
+        .document
+        .operations
+        .iter()
+        .find(|operation| operation.id == id)
+        .expect("the cut operation disappeared")
+        .params
 }
 
 #[test]
-fn g03_perforation_controls_are_present_in_operations_ui() {
-    // G-03: the cut window must expose the switch and both pattern fields.
-    let source = include_str!("dialogs_operations.rs");
-    assert!(source.contains("&mut operation.params.perforation"));
-    assert!(source.contains("&mut operation.params.perforation_length_mm"));
-    assert!(source.contains("&mut operation.params.perforation_gap_mm"));
-    assert!(source.contains("Perforation length (mm)"));
-    assert!(source.contains("Perforation gap (mm)"));
+fn new_project_guard_cancel_and_discard_keep_the_old_file() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let directory = ui_temp_path("new_guard_dir");
+    std::fs::create_dir_all(&directory).expect("cannot create the temporary directory");
+    let path = directory.join("dirty.bwp");
+    let mut app = ui_test_app();
+    app.current_path = Some(path.clone());
+    app.editor
+        .add_rectangle(Point2::new(0.0, 0.0), Point2::new(10.0, 10.0));
+    let mut harness = ui_harness(app);
+    harness.run();
+
+    harness.get_by_label("File").click();
+    harness.run();
+    harness.get_by_label("New").click();
+    harness.run();
+    assert!(harness.query_by_label("Unsaved changes").is_some());
+    let dirty = harness.state().editor.document.clone();
+    harness.get_by_label("Cancel").click_accesskit();
+    harness.run();
+    assert_eq!(harness.state().editor.document, dirty);
+    assert_eq!(
+        harness.state().current_path.as_deref(),
+        Some(path.as_path())
+    );
+    assert!(harness.state().confirm.is_none());
+    assert!(!path.exists(), "Cancel wrote the unsaved project");
+
+    harness.get_by_label("File").click();
+    harness.run();
+    harness.get_by_label("New").click();
+    harness.run();
+    harness.get_by_label("Discard").click_accesskit();
+    harness.step();
+    harness.run();
+    assert!(
+        harness.state().editor.document.objects.is_empty(),
+        "Discard kept the old objects"
+    );
+    assert!(harness.state().current_path.is_none());
+    assert!(!path.exists(), "Discard wrote the unsaved project");
 }
 
 #[test]
-fn g01_overcut_controls_are_present_in_operations_ui() {
-    // G-01: the cut window must expose the value and its unit selector.
-    let source = include_str!("dialogs_operations.rs");
-    assert!(source.contains("&mut operation.params.overcut"));
-    assert!(source.contains("&mut operation.params.overcut_unit"));
-    assert!(source.contains("OvercutUnit::all()"));
-    assert!(source.contains("Continue past the closing point"));
+fn save_as_writes_a_new_path_keeps_the_original_and_updates_the_title() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let directory = ui_temp_path("save_as_dir");
+    std::fs::create_dir_all(&directory).expect("cannot create the temporary directory");
+    let original = directory.join("original.bwp");
+    let renamed = directory.join("renamed.bwp");
+    let mut app = ui_test_app();
+    app.current_path = Some(original.clone());
+    app.editor
+        .add_rectangle(Point2::new(0.0, 0.0), Point2::new(10.0, 10.0));
+    assert!(app.save(), "cannot write the original project");
+    let original_bytes = std::fs::read(&original).expect("cannot read the original project");
+    app.editor
+        .add_rectangle(Point2::new(20.0, 0.0), Point2::new(30.0, 10.0));
+    let mut harness = ui_harness(app);
+    harness.run();
+
+    harness.get_by_label("File").click();
+    harness.run();
+    harness.get_by_label("Save as...").click();
+    harness.run();
+    harness
+        .state_mut()
+        .dialog
+        .as_mut()
+        .expect("the save dialog did not open")
+        .file_name = "renamed.bwp".to_string();
+    harness
+        .get_all_by_label("Save")
+        .find(|node| node.rect().min.y > 90.0)
+        .expect("the dialog Save button is missing")
+        .click_accesskit();
+    harness.step();
+    wait_for_task(&mut harness);
+    harness.run();
+
+    assert!(renamed.is_file(), "Save as did not write the new path");
+    assert_eq!(
+        std::fs::read(&original).expect("cannot reread the original project"),
+        original_bytes,
+        "Save as changed the old file"
+    );
+    let state = harness.state();
+    assert_eq!(state.current_path.as_deref(), Some(renamed.as_path()));
+    assert!(state.title().starts_with("renamed.bwp"));
+    assert!(
+        !state.title().ends_with('*'),
+        "Save as left the title dirty"
+    );
+    assert!(state.status.starts_with("Saved"), "{}", state.status);
 }
 
 #[test]
-fn g02_power_range_controls_are_present_in_operations_ui() {
-    // G-02: the cut window must expose the maximum and the optional minimum.
-    let source = include_str!("dialogs_operations.rs");
-    assert!(source.contains("Max power (%)"));
-    assert!(source.contains("Min power (%)"));
-    assert!(source.contains("\"Power range\""));
-    assert!(source.contains("operation.params.min_power = Some(value)"));
+fn recent_projects_menu_reopens_the_saved_project() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let directory = ui_temp_path("recent_menu_dir");
+    std::fs::create_dir_all(&directory).expect("cannot create the temporary directory");
+    let path = directory.join("recent.bwp");
+    let mut app = ui_test_app();
+    app.current_path = Some(path.clone());
+    app.editor
+        .add_rectangle(Point2::new(0.0, 0.0), Point2::new(10.0, 10.0));
+    assert!(app.save(), "cannot write the project fixture");
+    app.editor
+        .add_rectangle(Point2::new(20.0, 0.0), Point2::new(30.0, 10.0));
+    let mut harness = ui_harness(app);
+    harness.run();
+
+    harness.get_by_label("File").click();
+    harness.run();
+    harness.get_by_label("Recent projects").click();
+    harness.run();
+    harness.get_by_label("recent.bwp").click_accesskit();
+    harness.step();
+    wait_for_task(&mut harness);
+    harness.run();
+
+    assert_eq!(harness.state().editor.document.objects.len(), 1);
+    assert_eq!(
+        harness.state().current_path.as_deref(),
+        Some(path.as_path())
+    );
+}
+
+#[test]
+fn opening_a_future_project_version_keeps_the_current_document() {
+    let directory = ui_temp_path("future_dir");
+    std::fs::create_dir_all(&directory).expect("cannot create the temporary directory");
+    let path = directory.join("future.bwp");
+    let mut document = crate::document::Document::default();
+    document.format_version = u32::MAX;
+    std::fs::write(
+        &path,
+        serde_json::to_string_pretty(&document).expect("cannot serialise the fixture"),
+    )
+    .expect("cannot write the future-version fixture");
+
+    let mut app = ui_test_app();
+    app.editor
+        .add_rectangle(Point2::new(0.0, 0.0), Point2::new(10.0, 10.0));
+    let before = app.editor.document.clone();
+
+    app.open_path(&path);
+
+    assert_eq!(app.editor.document, before);
+    assert!(app.status.starts_with("Open failed"), "{}", app.status);
+}
+
+#[test]
+fn recovering_a_project_through_the_dialog_uses_the_backup() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let directory = ui_temp_path("recover_dialog_dir");
+    std::fs::create_dir_all(&directory).expect("cannot create the temporary directory");
+    let path = directory.join("recovered.bwp");
+    let mut first = crate::document::Document {
+        name: "From backup".to_string(),
+        ..Default::default()
+    };
+    first.add_object(crate::document::Object::new(
+        first.layers[0].id.clone(),
+        crate::document::Shape::Rect {
+            width: 10.0,
+            height: 10.0,
+            corner_radius: 0.0,
+        },
+    ));
+    crate::document::serialization::save_to_file_with_backup(&first, &path, true)
+        .expect("cannot write the backup fixture");
+    let current = crate::document::Document {
+        name: "Current".to_string(),
+        ..Default::default()
+    };
+    crate::document::serialization::save_to_file_with_backup(&current, &path, true)
+        .expect("cannot write the current fixture");
+
+    let mut app = ui_test_app();
+    app.preferences.general.default_directory = directory.display().to_string();
+    let mut harness = ui_harness(app);
+    harness.run();
+    harness.get_by_label("File").click();
+    harness.run();
+    harness.get_by_label("Recover project...").click();
+    harness.run();
+    harness
+        .state_mut()
+        .dialog
+        .as_mut()
+        .expect("the recovery dialog did not open")
+        .file_name = "recovered.bwp".to_string();
+    harness.get_by_label("Open").click_accesskit();
+    harness.step();
+    wait_for_task(&mut harness);
+    harness.run();
+
+    assert_eq!(harness.state().editor.document.name, "From backup");
+    assert_eq!(harness.state().editor.document.objects.len(), 1);
+    assert!(
+        harness.state().status.starts_with("Recovered"),
+        "{}",
+        harness.state().status
+    );
+}
+
+#[test]
+fn recovery_prompt_discard_keeps_the_last_saved_document() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let directory = ui_temp_path("recovery_discard_dir");
+    std::fs::create_dir_all(&directory).expect("cannot create the temporary directory");
+    let path = directory.join("last.bwp");
+    let saved = crate::document::Document {
+        name: "Last saved".to_string(),
+        ..Default::default()
+    };
+    crate::document::serialization::save_to_file(&saved, &path)
+        .expect("cannot write the saved project");
+    let draft = crate::document::Document {
+        name: "Autosaved draft".to_string(),
+        ..Default::default()
+    };
+
+    let mut app = ui_test_app();
+    app.current_path = Some(path.clone());
+    app.editor.set_document(saved.clone());
+    crate::document::serialization::save_recovery(&draft, &app.recovery_path)
+        .expect("cannot write the recovery fixture");
+    app.recovery_prompt_open = true;
+    let mut harness = ui_harness(app);
+    harness.run();
+
+    harness.get_by_label("Discard").click_accesskit();
+    harness.step();
+    harness.run();
+
+    assert!(!harness.state().recovery_prompt_open);
+    assert_eq!(harness.state().editor.document.name, "Last saved");
+    assert_eq!(
+        harness.state().current_path.as_deref(),
+        Some(path.as_path())
+    );
+    assert!(!harness.state().recovery_path.exists());
+    assert!(harness.state().status.starts_with("Discarded"));
+}
+
+#[test]
+fn g01_overcut_controls_drive_the_job() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let (app, operation_id) = cut_settings_app();
+    let mut harness = ui_harness(app);
+    harness.run();
+    assert!(harness.query_by_label("Cut settings").is_some());
+
+    set_spin_value(&harness, "Overcut", 5.0);
+    harness.run();
+    let params = operation_params(harness.state(), &operation_id);
+    assert!((params.overcut - 5.0).abs() < 1e-9, "{params:?}");
+    assert_eq!(
+        params.overcut_unit,
+        crate::operations::OvercutUnit::Millimetres
+    );
+    let (toolpaths, warnings) =
+        crate::gcode::job::build_toolpaths(&harness.state().editor.document);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!((toolpaths[0].overcut_length() - 5.0).abs() < 1e-9);
+    let (gcode, _) = crate::gcode::job::render_job(
+        &harness.state().editor.document,
+        &crate::gcode::job::JobOptions::default(),
+    )
+    .expect("the overcut job did not render");
+    assert!(gcode.contains("X5 Y0"), "{gcode}");
+
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::ComboBox, "Overcut")
+        .click();
+    harness.run();
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::Button, "%")
+        .click();
+    harness.run();
+    set_spin_value(&harness, "Overcut", 10.0);
+    harness.run();
+    let params = operation_params(harness.state(), &operation_id);
+    assert_eq!(params.overcut_unit, crate::operations::OvercutUnit::Percent);
+    assert!((params.overcut - 10.0).abs() < 1e-9, "{params:?}");
+    let (gcode, _) = crate::gcode::job::render_job(
+        &harness.state().editor.document,
+        &crate::gcode::job::JobOptions::default(),
+    )
+    .expect("the percentage overcut job did not render");
+    assert!(gcode.contains("X4 Y0"), "{gcode}");
+}
+
+#[test]
+fn g02_power_range_controls_drive_the_job() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let (app, operation_id) = cut_settings_app();
+    let mut harness = ui_harness(app);
+    harness.run();
+
+    set_spin_value(&harness, "Max power (%)", 60.0);
+    harness.run();
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::CheckBox, "Power range")
+        .click_accesskit();
+    harness.run();
+    set_spin_value(&harness, "Min power (%)", 15.0);
+    harness.run();
+
+    let params = operation_params(harness.state(), &operation_id);
+    assert!((params.power - 60.0).abs() < 1e-9, "{params:?}");
+    assert_eq!(params.min_power, Some(15.0));
+    let (toolpaths, _) = crate::gcode::job::build_toolpaths(&harness.state().editor.document);
+    assert_eq!(toolpaths[0].power, 600.0);
+    assert_eq!(toolpaths[0].min_power, Some(150.0));
+    let (gcode, _) = crate::gcode::job::render_job(
+        &harness.state().editor.document,
+        &crate::gcode::job::JobOptions::default(),
+    )
+    .expect("the ranged job did not render");
+    assert!(gcode.contains("S150-S600"), "{gcode}");
+}
+
+#[test]
+fn g03_perforation_controls_drive_the_job() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let (app, operation_id) = cut_settings_app();
+    let mut harness = ui_harness(app);
+    harness.run();
+
+    let (before, _) = crate::gcode::job::build_toolpaths(&harness.state().editor.document);
+    let baseline_length = before[0].cut_length();
+    let baseline_moves = before[0].moves.len();
+    let (baseline_gcode, _) = crate::gcode::job::render_job(
+        &harness.state().editor.document,
+        &crate::gcode::job::JobOptions::default(),
+    )
+    .expect("the baseline job did not render");
+    let baseline_travels = baseline_gcode.matches("G0 X").count();
+
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::CheckBox, "Perforation")
+        .click_accesskit();
+    harness.run();
+    set_spin_value(&harness, "Perforation length (mm)", 4.0);
+    harness.run();
+    set_spin_value(&harness, "Perforation gap (mm)", 2.0);
+    harness.run();
+
+    let params = operation_params(harness.state(), &operation_id);
+    assert!(params.perforation);
+    assert!((params.perforation_length_mm - 4.0).abs() < 1e-9);
+    assert!((params.perforation_gap_mm - 2.0).abs() < 1e-9);
+    let (after, _) = crate::gcode::job::build_toolpaths(&harness.state().editor.document);
+    assert!(after[0].cut_length() < baseline_length - 1.0);
+    assert!(after[0].moves.len() > baseline_moves);
+    let (gcode, _) = crate::gcode::job::render_job(
+        &harness.state().editor.document,
+        &crate::gcode::job::JobOptions::default(),
+    )
+    .expect("the perforated job did not render");
+    assert!(
+        gcode.matches("G0 X").count() > baseline_travels,
+        "the perforation gaps did not add travel moves to the G-code"
+    );
+}
+
+#[test]
+fn g27_passthrough_is_explained_by_the_live_tooltip() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let (app, _) = cut_settings_app();
+    let mut harness = ui_harness(app);
+    harness.run();
+
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::CheckBox, "Power range")
+        .hover();
+    harness.run();
+
+    assert!(
+        harness
+            .query_by_label_contains("no separate image pass-through output in G-code")
+            .is_some(),
+        "hovering Power range did not explain the pass-through difference"
+    );
+    assert!(
+        harness
+            .query_by_label_contains("grayscale engraving with variable power is the equivalent")
+            .is_some(),
+        "the tooltip did not name the equivalent"
+    );
 }

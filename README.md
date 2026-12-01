@@ -8,7 +8,7 @@ Desktop application for drawing, editing and preparing laser engraving and cutti
 
 - **Free and open.** MIT OR Apache-2.0 licensed, no account, no subscription and no telemetry.
 - **Offline by design.** Every operation runs on your machine; the program never calls the network.
-- **Portable.** One executable, no installer and no administrator rights. Windows x86_64 and Linux x86_64/aarch64.
+- **Portable.** One executable, no installer and no administrator rights. Builds from source for Windows x86_64 and Linux x86_64/aarch64; CI publishes Windows x86_64 and Linux aarch64.
 - **Transparent.** Imports report unsupported elements, exports warn about limits, and the job preview/estimate shows what will be sent.
 - **Familiar.** A drawing canvas, layers, operations, classic menus and tool panels, the way vector laser preparation has always been done.
 
@@ -42,7 +42,7 @@ The deliverable is a file. The sender and the machine remain your responsibility
 
 ### Builds
 
-Status: pre-1.0. CI builds and tests every push; there is no release channel or tagged version yet. Portable executables are produced by CI for **Windows x86_64** and **Linux aarch64** (and Linux x86_64 in CI checks). Each build is a single executable with no installer, no registry and no administrator requirement.
+Status: pre-1.0. CI builds and tests every push; there is no release channel or tagged version yet. CI covers **Windows x86_64** and **Linux aarch64**, and publishes portable executables for those two targets. Linux x86_64 is supported by the source build but has no CI job or published artifact. Each build is a single executable with no installer, no registry and no administrator requirement.
 
 ### Build from source
 
