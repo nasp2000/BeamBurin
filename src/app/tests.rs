@@ -7228,14 +7228,15 @@ fn cut_settings_app() -> (BeamBurinApp, String) {
     (app, operation_id)
 }
 
-fn operation_params(app: &BeamBurinApp, id: &str) -> &crate::operations::OperationParams {
-    &app.editor
+fn operation_params(app: &BeamBurinApp, id: &str) -> crate::operations::OperationParams {
+    app.editor
         .document
         .operations
         .iter()
         .find(|operation| operation.id == id)
         .expect("the cut operation disappeared")
         .params
+        .clone()
 }
 
 #[test]
